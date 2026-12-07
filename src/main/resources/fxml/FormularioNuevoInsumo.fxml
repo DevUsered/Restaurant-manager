@@ -19,7 +19,7 @@
     <children>
         <HBox fx:id="topBar" alignment="CENTER_RIGHT" prefHeight="35.0" style="-fx-background-color: #F0F0F0; -fx-background-radius: 13 13 0 0;" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
             <children>
-                <Label text="Nuevo Insumo" textFill="#555555">
+                <Label fx:id="lblTopTitle" text="Nuevo Insumo" textFill="#555555">
                     <font><Font name="System Bold" size="13.0" /></font>
                     <HBox.margin><Insets left="15.0" /></HBox.margin>
                 </Label>
@@ -30,7 +30,7 @@
 
         <VBox spacing="15.0" AnchorPane.bottomAnchor="20.0" AnchorPane.leftAnchor="25.0" AnchorPane.rightAnchor="25.0" AnchorPane.topAnchor="45.0">
             <children>
-                <Label text="✨ Registrar Insumo Base" textFill="#111111">
+                <Label fx:id="lblTituloFormulario" text="✨ Registrar Insumo Base" textFill="#111111">
                     <font><Font name="System Bold" size="20.0" /></font>
                 </Label>
 
@@ -83,7 +83,7 @@
 
                 <AnchorPane VBox.vgrow="ALWAYS" />
 
-                <Button maxWidth="Infinity" mnemonicParsing="false" onAction="#guardarNuevoInsumo" prefHeight="45.0" style="-fx-background-color: linear-gradient(to right, #00ff88, #00cc6a); -fx-text-fill: #111111; -fx-font-weight: bold; -fx-background-radius: 8; -fx-cursor: hand;" text="💾 GUARDAR EN CATÁLOGO" />
+                <Button fx:id="btnGuardar" maxWidth="Infinity" mnemonicParsing="false" onAction="#guardarNuevoInsumo" prefHeight="45.0" style="-fx-background-color: linear-gradient(to right, #00ff88, #00cc6a); -fx-text-fill: #111111; -fx-font-weight: bold; -fx-background-radius: 8; -fx-cursor: hand;" text="💾 GUARDAR EN CATÁLOGO" />
             </children>
         </VBox>
     </children>

@@ -49,6 +49,9 @@ public class InventarioController {
     @FXML private VBox panelNotificaciones;
     @FXML private VBox vboxListaAlertas;
     @FXML private Label lblContadorAlertas;
+    @FXML private Button btnFiltroTodos, btnFiltroStockBajo, btnFiltroAgotados, btnFiltroCaducidad;
+    @FXML private Label lblInfoInsumoCodigo;
+    private String filtroActivoTabla = "TODOS";
 
     private ObservableList<Insumo> masterData = FXCollections.observableArrayList();
     private FilteredList<Insumo> filteredData;
@@ -92,46 +95,152 @@ public class InventarioController {
 
         filteredData = new FilteredList<>(masterData, p -> true);
         tablaInventario.setItems(filteredData);
-        tablaInventario.setOnMouseClicked(event ->{
-            if(event.getClickCount() == 2){
-                Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
-                if(seleccionado != null){
-                    txtCodigoInsumo.setText(seleccionado.getCodigo());
-                    txtCantidad.requestFocus();
-                }
-            }
-        });
+        configurarTablaInteractiva();
 
         txtBuscador.textProperty().addListener((obs, old, newVal) -> aplicarFiltros());
         cmbFiltroCategoria.valueProperty().addListener((obs, old, newVal) -> aplicarFiltros());
         UtilidadesUI.formatearDatePicker(dpFechaVencimiento);
 
         cargarDatos();
-        WebSocketManager.setAccionVentasYStock(() ->{
+        WebSocketManager.setAccionVentasYStock(() -> {
             System.out.println("Movimiento de inventario: Actualizando tabla de inventario.");
             recargarInventarioSeguro(null);
         });
+
         txtCodigoInsumo.textProperty().addListener((obs, oldVal, newVal) -> {
-            Insumo encontrado = (newVal != null && !newVal.trim().isEmpty())
-                    ? App.attizos.getInventario().buscarInsumo(newVal.trim())
+            String codigo = (newVal != null) ? newVal.trim() : "";
+            Insumo encontrado = !codigo.isEmpty()
+                    ? App.attizos.getInventario().buscarInsumo(codigo)
                     : null;
-            if (encontrado != null && encontrado.getUnidad() != null && !encontrado.getUnidad().isEmpty()) {
-                txtCantidad.setPromptText("Cant. (" + encontrado.getUnidad() + ")");
+
+            if (encontrado != null) {
+                String uni = (encontrado.getUnidad() != null) ? encontrado.getUnidad() : "";
+                txtCantidad.setPromptText(uni.isEmpty() ? "Cantidad" : "Cant. (" + uni + ")");
+                if (lblInfoInsumoCodigo != null) {
+                    lblInfoInsumoCodigo.setText("✅ " + encontrado.getNombre() + " • Stock: " + String.format("%.2f", encontrado.getStockActual()) + " " + uni);
+                    lblInfoInsumoCodigo.setStyle("-fx-background-color: #E8F5E9; -fx-border-color: #A5D6A7; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 5 8; -fx-text-fill: #1B5E20; -fx-font-size: 11px; -fx-font-weight: bold;");
+                    lblInfoInsumoCodigo.setVisible(true);
+                    lblInfoInsumoCodigo.setManaged(true);
+                }
             } else {
                 txtCantidad.setPromptText("Cantidad");
+                if (lblInfoInsumoCodigo != null) {
+                    if (codigo.isEmpty()) {
+                        lblInfoInsumoCodigo.setVisible(false);
+                        lblInfoInsumoCodigo.setManaged(false);
+                    } else {
+                        lblInfoInsumoCodigo.setText("❌ Código no encontrado en catálogo");
+                        lblInfoInsumoCodigo.setStyle("-fx-background-color: #FFEBEE; -fx-border-color: #EF9A9A; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 5 8; -fx-text-fill: #B71C1C; -fx-font-size: 11px; -fx-font-weight: bold;");
+                        lblInfoInsumoCodigo.setVisible(true);
+                        lblInfoInsumoCodigo.setManaged(true);
+                    }
+                }
             }
         });
     }
 
-    private void aplicarFiltros(){
+    @FXML void filtrarTodos(ActionEvent e) { cambiarFiltroTabla("TODOS"); }
+    @FXML void filtrarStockBajo(ActionEvent e) { cambiarFiltroTabla("STOCK_BAJO"); }
+    @FXML void filtrarAgotados(ActionEvent e) { cambiarFiltroTabla("AGOTADOS"); }
+    @FXML void filtrarCaducidad(ActionEvent e) { cambiarFiltroTabla("CADUCIDAD"); }
+
+    private void cambiarFiltroTabla(String modo) {
+        this.filtroActivoTabla = modo;
+        actualizarEstiloBotonFiltro(btnFiltroTodos, "TODOS".equals(modo));
+        actualizarEstiloBotonFiltro(btnFiltroStockBajo, "STOCK_BAJO".equals(modo));
+        actualizarEstiloBotonFiltro(btnFiltroAgotados, "AGOTADOS".equals(modo));
+        actualizarEstiloBotonFiltro(btnFiltroCaducidad, "CADUCIDAD".equals(modo));
+        aplicarFiltros();
+    }
+
+    private void actualizarEstiloBotonFiltro(Button btn, boolean activo) {
+        if (btn == null) return;
+        btn.setStyle(activo
+                ? "-fx-background-color: #111111; -fx-text-fill: #FFFFFF; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;"
+                : "-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;");
+    }
+
+    private void configurarTablaInteractiva() {
+        ContextMenu contextMenu = new ContextMenu();
+
+        MenuItem itemEditar = new MenuItem("✏ Editar insumo");
+        itemEditar.setOnAction(e -> {
+            Insumo sel = tablaInventario.getSelectionModel().getSelectedItem();
+            if (sel != null) abrirFormularioEdicionInsumo(sel);
+        });
+
+        MenuItem itemAgregarLote = new MenuItem("➕ Registrar compra / lote");
+        itemAgregarLote.setOnAction(e -> {
+            Insumo sel = tablaInventario.getSelectionModel().getSelectedItem();
+            if (sel != null) {
+                txtCodigoInsumo.setText(sel.getCodigo());
+                txtCantidad.requestFocus();
+            }
+        });
+
+        MenuItem itemDescontar = new MenuItem("➖ Descontar stock (Merma)");
+        itemDescontar.setOnAction(e -> disminuirStock(new ActionEvent()));
+
+        MenuItem itemLimpiarVencidos = new MenuItem("🧹 Retirar lotes caducados");
+        itemLimpiarVencidos.setOnAction(e -> limpiarLotesCaducados(new ActionEvent()));
+
+        contextMenu.getItems().addAll(itemEditar, itemAgregarLote, itemDescontar, itemLimpiarVencidos);
+
+        tablaInventario.setRowFactory(tv -> {
+            TableRow<Insumo> row = new TableRow<>() {
+                @Override
+                protected void updateItem(Insumo item, boolean empty) {
+                    super.updateItem(item, empty);
+                    if (empty || item == null) {
+                        setStyle("");
+                    } else if (item.isVencido() || item.getStockActual() <= 0) {
+                        setStyle("-fx-background-color: rgba(255, 76, 76, 0.14);");
+                    } else if (item.isPorVencer() || item.getStockActual() <= item.getStockMinimo()) {
+                        setStyle("-fx-background-color: rgba(243, 156, 18, 0.14);");
+                    } else {
+                        setStyle("");
+                    }
+                }
+            };
+
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    abrirFormularioEdicionInsumo(row.getItem());
+                }
+            });
+
+            row.setOnContextMenuRequested(event -> {
+                if (!row.isEmpty()) {
+                    tablaInventario.getSelectionModel().select(row.getItem());
+                    itemLimpiarVencidos.setDisable(!row.getItem().isVencido());
+                    contextMenu.show(row, event.getScreenX(), event.getScreenY());
+                } else {
+                    contextMenu.hide();
+                }
+            });
+            return row;
+        });
+    }
+
+    private void aplicarFiltros() {
         String busqueda = txtBuscador.getText() == null ? "" : txtBuscador.getText().toLowerCase();
         String categoria = cmbFiltroCategoria.getValue();
 
-        filteredData.setPredicate(insumo ->{
+        filteredData.setPredicate(insumo -> {
+            if ("STOCK_BAJO".equals(filtroActivoTabla) && (insumo.getStockActual() <= 0 || insumo.getStockActual() > insumo.getStockMinimo())) {
+                return false;
+            }
+            if ("AGOTADOS".equals(filtroActivoTabla) && insumo.getStockActual() > 0) {
+                return false;
+            }
+            if ("CADUCIDAD".equals(filtroActivoTabla) && !insumo.isVencido() && !insumo.isPorVencer()) {
+                return false;
+            }
+
             boolean coincideNombre = insumo.getNombre().toLowerCase().contains(busqueda) ||
                     insumo.getCodigo().toLowerCase().contains(busqueda);
             boolean coincideCat = (categoria == null || categoria.equals("Todas las categorías") ||
-                    (insumo.getCategoria() != null) && insumo.getCategoria().equals(categoria));
+                    (insumo.getCategoria() != null && insumo.getCategoria().equals(categoria)));
             return coincideNombre && coincideCat;
         });
     }
@@ -396,6 +505,7 @@ public class InventarioController {
                     }
                 });
     }
+    
 
     @FXML
     void abrirFormularioNuevoInsumo(ActionEvent event){
@@ -416,6 +526,51 @@ public class InventarioController {
             cargarDatos();
         }catch (Exception e){
             e.printStackTrace();
+        }
+    }
+    @FXML
+    void editarInsumoSeleccionado(ActionEvent event) {
+        Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
+        if (seleccionado == null) {
+            mostrarAlerta("Selección requerida", "Seleccione un insumo de la tabla para editar.");
+            return;
+        }
+        abrirFormularioEdicionInsumo(seleccionado);
+    }
+
+    @FXML
+    void cargarSeleccionadoEnLote(ActionEvent event) {
+        Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
+        if (seleccionado == null) {
+            mostrarAlerta("Selección requerida", "Seleccione un insumo de la tabla primero.");
+            return;
+        }
+        txtCodigoInsumo.setText(seleccionado.getCodigo());
+        txtCantidad.requestFocus();
+    }
+
+    private void abrirFormularioEdicionInsumo(Insumo insumo) {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/FormularioNuevoInsumo.fxml"));
+            Parent root = loader.load();
+
+            FormularioNuevoInsumoController controller = loader.getController();
+            controller.cargarInsumoParaEdicion(insumo);
+
+            Stage stage = new Stage();
+            Scene scene = new Scene(root);
+            scene.setFill(Color.TRANSPARENT);
+            stage.initStyle(StageStyle.TRANSPARENT);
+            stage.setScene(scene);
+            stage.setTitle("Editar Insumo");
+            stage.setResizable(false);
+            stage.initModality(Modality.APPLICATION_MODAL);
+            stage.showAndWait();
+
+            cargarDatos();
+        } catch (Exception e) {
+            e.printStackTrace();
+            mostrarAlerta("Error", "No se pudo abrir el formulario de edición: " + e.getMessage());
         }
     }
     private void mostrarAlerta(String titulo, String mensaje) {

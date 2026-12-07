@@ -20,12 +20,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.text.Normalizer;
 
 public class FormularioNuevoInsumoController {
+    @FXML private Label lblTopTitle;
+    @FXML private Label lblTituloFormulario;
+    @FXML private Button btnGuardar;
+
     @FXML private TextField txtCodigo;
     @FXML private TextField txtNombre;
     @FXML private ComboBox<String> cmbCategoria;
-    @FXML private ComboBox<String>cmbUnidad;
+    @FXML private ComboBox<String> cmbUnidad;
     @FXML private TextField txtStockInicial;
     @FXML private TextField txtStockMin;
     @FXML private TextField txtStockMax;
@@ -36,7 +41,7 @@ public class FormularioNuevoInsumoController {
 
     private double xOffset = 0;
     private double yOffset = 0;
-
+    private Insumo insumoEnEdicion = null;
     @FXML
     public void initialize() {
         UtilidadesUI.formatearDatePicker(dpVencimiento);
@@ -119,9 +124,61 @@ public class FormularioNuevoInsumoController {
         javafx.application.Platform.runLater(() -> txtNombre.requestFocus());
 
     }
+    public void cargarInsumoParaEdicion(Insumo insumo) {
+        if (insumo == null) return;
+        this.insumoEnEdicion = insumo;
+
+        if (lblTopTitle != null) lblTopTitle.setText("Editar Insumo");
+        if (lblTituloFormulario != null) lblTituloFormulario.setText("✏ Editar Insumo");
+        if (btnGuardar != null) {
+            btnGuardar.setText("💾 GUARDAR CAMBIOS");
+            btnGuardar.setStyle("-fx-background-color: linear-gradient(to right, #f6d365, #fda085); -fx-text-fill: #111111; -fx-font-weight: bold; -fx-background-radius: 8; -fx-cursor: hand;");
+        }
+
+        txtCodigo.setText(insumo.getCodigo());
+        txtCodigo.setDisable(true);
+
+        txtNombre.setText(insumo.getNombre());
+        cmbCategoria.getEditor().setText(insumo.getCategoria() != null ? insumo.getCategoria() : "");
+
+        String uni = insumo.getUnidad() != null ? insumo.getUnidad() : "";
+        if (!uni.isEmpty() && !cmbUnidad.getItems().contains(uni)) {
+            cmbUnidad.getItems().add(uni);
+        }
+        cmbUnidad.setValue(uni);
+        cmbUnidad.setDisable(true);
+
+        // El stock actual y vencimientos se controlan por lotes FEFO
+        txtStockInicial.setText(String.format("%.2f (por lotes)", insumo.getStockActual()));
+        txtStockInicial.setDisable(true);
+
+        txtStockMin.setText(formatearNumeroLimpio(insumo.getStockMinimo()));
+        txtStockMax.setText(formatearNumeroLimpio(insumo.getStockMaximo()));
+
+        dpVencimiento.setValue(insumo.getFechaVencimiento());
+        dpVencimiento.setDisable(true);
+        if (chkNoCaduca != null) {
+            chkNoCaduca.setSelected(insumo.getFechaVencimiento() != null && insumo.getFechaVencimiento().getYear() >= 2099);
+            chkNoCaduca.setDisable(true);
+        }
+
+        javafx.application.Platform.runLater(() -> {
+            txtNombre.requestFocus();
+            txtNombre.selectAll();
+        });
+    }
+
+    private String formatearNumeroLimpio(double val) {
+        return (val == Math.floor(val)) ? String.valueOf((long) val) : String.valueOf(val);
+    }
 
     @FXML
     void guardarNuevoInsumo(ActionEvent event) {
+        if (insumoEnEdicion != null) {
+            guardarEdicionInsumo(event);
+            return;
+        }
+
         try {
             String cod = txtCodigo.getText().trim();
             String nombre = txtNombre.getText().trim();
@@ -132,6 +189,11 @@ public class FormularioNuevoInsumoController {
                 mostrarError("Por favor, llene al menos Código, Nombre y Unidad.");
                 return;
             }
+            if (!categoria.isEmpty()) {
+                categoria = resolverCategoriaInteligente(categoria);
+                cmbCategoria.getEditor().setText(categoria);
+            }
+
             HashMap<String, Insumo> inventarioActual = App.attizos.getInventario().getInventarioInsumos();
             if (inventarioActual.containsKey(cod)) {
                 mostrarError("El código '" + cod + "' ya está registrado en el inventario.");
@@ -147,66 +209,161 @@ public class FormularioNuevoInsumoController {
             double inicial = txtStockInicial.getText().isEmpty() ? 0 : Double.parseDouble(txtStockInicial.getText().replace(",", "."));
             double min = txtStockMin.getText().isEmpty() ? 0 : Double.parseDouble(txtStockMin.getText().replace(",", "."));
             double max = txtStockMax.getText().isEmpty() ? 0 : Double.parseDouble(txtStockMax.getText().replace(",", "."));
-            if(inicial < 0){
-                mostrarError("El stock inicial no puede ser negativo. ");
+            if (inicial < 0) {
+                mostrarError("El stock inicial no puede ser negativo.");
                 return;
             }
-            if(min < 0 || max < 0){
-                mostrarError("El stock no puede ser negativo. ");
+            if (min < 0 || max < 0) {
+                mostrarError("El stock no puede ser negativo.");
                 return;
             }
-            if(min > max){
-                mostrarError("El stock mínino no puedes ser mayor que el stock máximo");
+            if (min > max) {
+                mostrarError("El stock mínimo no puede ser mayor que el stock máximo.");
                 return;
             }
             LocalDate vencimientoTemp = dpVencimiento.getValue();
-            if(inicial <= 0){
+            if (inicial <= 0) {
                 vencimientoTemp = LocalDate.of(2099, 12, 31);
-            }else if(vencimientoTemp == null){
+            } else if (vencimientoTemp == null) {
                 mostrarError("Por favor, seleccione o ingrese la fecha de vencimiento.");
                 return;
             }
-            if(vencimientoTemp.isBefore(LocalDate.now())){
-                mostrarError("No se puede agregar un insumo vencido. ");
+            if (vencimientoTemp.isBefore(LocalDate.now())) {
+                mostrarError("No se puede agregar un insumo vencido.");
                 return;
             }
             final LocalDate vencimientoFinal = vencimientoTemp;
+            final String categoriaFinal = categoria;
             long diasFaltantes = ChronoUnit.DAYS.between(LocalDate.now(), vencimientoFinal);
-            String veredictoLocal = AuditoriaLocal.auditarCreacion(nombre, categoria, unidad, min, max, diasFaltantes);
+            String veredictoLocal = AuditoriaLocal.auditarCreacion(nombre, categoriaFinal, unidad, min, max, diasFaltantes);
             if (veredictoLocal.startsWith("ALERTA:")) {
                 boolean forzarGuardado = AlertaPersonalizada.mostrarConfirmacion(
                         "Auditoría Local: Catálogo",
                         veredictoLocal + "\n\n¿Deseas ignorar la advertencia y crear el insumo en el catálogo?"
                 );
-                            if (!forzarGuardado) {
-                                return;
-                            }
-                        }
+                if (!forzarGuardado) {
+                    return;
+                }
+            }
 
-                        if (inicial > 0) {
-                            DialogoPersonalizado.mostrarDialogo(
-                                    "Costo del stock inicial",
-                                    "Registro de Gasto: " + inicial + " " + unidad + " de " + nombre,
-                                    "Ingrese el costo total pagado en Bs:",
-                                    "0.00"
-                            ).ifPresent(costoStr -> {
-                                try {
-                                    double costo = Double.parseDouble(costoStr.replace(",", "."));
-                                    if (costo < 0) {
-                                        mostrarError("El costo no puede ser negativo. ");
-                                        return;
-                                    }
-                                    ejecutarGuardado(cod, nombre, categoria, unidad, inicial, min, max, vencimientoFinal, costo, event);
-                                } catch (NumberFormatException e) {
-                                    mostrarError("El costo ingresado no es válido.");
-                                }
-                            });
-                        } else {
-                            ejecutarGuardado(cod, nombre, categoria, unidad, inicial, min, max, vencimientoFinal, 0.0, event);
+            if (inicial > 0) {
+                DialogoPersonalizado.mostrarDialogo(
+                        "Costo del stock inicial",
+                        "Registro de Gasto: " + inicial + " " + unidad + " de " + nombre,
+                        "Ingrese el costo total pagado en Bs:",
+                        "0.00"
+                ).ifPresent(costoStr -> {
+                    try {
+                        double costo = Double.parseDouble(costoStr.replace(",", "."));
+                        if (costo < 0) {
+                            mostrarError("El costo no puede ser negativo.");
+                            return;
                         }
+                        ejecutarGuardado(cod, nombre, categoriaFinal, unidad, inicial, min, max, vencimientoFinal, costo, event);
+                    } catch (NumberFormatException e) {
+                        mostrarError("El costo ingresado no es válido.");
+                    }
+                });
+            } else {
+                ejecutarGuardado(cod, nombre, categoriaFinal, unidad, inicial, min, max, vencimientoFinal, 0.0, event);
+            }
         } catch (NumberFormatException e) {
             mostrarError("Los campos de stock deben ser números válidos (Ej: 1.5).");
         }
+    }
+
+    private void guardarEdicionInsumo(ActionEvent event) {
+        try {
+            String cod = insumoEnEdicion.getCodigo();
+            String nombre = txtNombre.getText().trim();
+            String categoria = cmbCategoria.getEditor().getText().trim();
+
+            if (nombre.isEmpty()) {
+                mostrarError("El nombre del insumo no puede estar vacío.");
+                return;
+            }
+            if (!categoria.isEmpty() && !categoria.equalsIgnoreCase(insumoEnEdicion.getCategoria())) {
+                categoria = resolverCategoriaInteligente(categoria);
+                cmbCategoria.getEditor().setText(categoria);
+            }
+
+            HashMap<String, Insumo> inventarioActual = App.attizos.getInventario().getInventarioInsumos();
+            for (Insumo i : inventarioActual.values()) {
+                if (!i.getCodigo().equals(cod) && i.getNombre().equalsIgnoreCase(nombre)) {
+                    mostrarError("Ya existe otro insumo con el nombre '" + nombre + "' (Código: " + i.getCodigo() + ").");
+                    return;
+                }
+            }
+
+            double min = txtStockMin.getText().trim().isEmpty() ? 0 : Double.parseDouble(txtStockMin.getText().trim().replace(",", "."));
+            double max = txtStockMax.getText().trim().isEmpty() ? 0 : Double.parseDouble(txtStockMax.getText().trim().replace(",", "."));
+
+            if (min < 0 || max < 0) {
+                mostrarError("Los límites de stock no pueden ser negativos.");
+                return;
+            }
+            if (min > max) {
+                mostrarError("El stock mínimo no puede ser mayor que el stock máximo.");
+                return;
+            }
+
+            insumoEnEdicion.setNombre(nombre);
+            insumoEnEdicion.setCategoria(categoria);
+            insumoEnEdicion.setStockMinimo(min);
+            insumoEnEdicion.setStockMaximo(max);
+
+            if (btnGuardar != null) {
+                btnGuardar.setDisable(true);
+                btnGuardar.setText("⏳ Guardando...");
+            }
+
+            new Thread(() -> {
+                boolean actualizado = ApiClient.actualizarInsumoEnServidor(insumoEnEdicion);
+                if (actualizado) {
+                    App.attizos.getInventario().getInventarioInsumos().put(cod, insumoEnEdicion);
+                    String operador = (App.usuarioLogueado != null) ? App.usuarioLogueado.getUsername() : "Admin";
+                    App.registrarAuditoria(operador, "Insumo", nombre, "Edición", insumoEnEdicion.getStockActual(), "Actualización de datos base en catálogo");
+                    ConexionSQLite.subirAuditoriaPendiente();
+                    ConexionSQLite.sincronizarInsumos();
+                }
+
+                javafx.application.Platform.runLater(() -> {
+                    if (btnGuardar != null) {
+                        btnGuardar.setDisable(false);
+                        btnGuardar.setText("💾 GUARDAR CAMBIOS");
+                    }
+                    if (actualizado) {
+                        AlertaPersonalizada.mostrarAlerta("¡Actualizado!", "Los datos de '" + nombre + "' se actualizaron correctamente.", Alert.AlertType.INFORMATION);
+                        Stage stage = (Stage) ((Node) event.getSource()).getScene().getWindow();
+                        stage.close();
+                    } else {
+                        mostrarError("No se pudo actualizar el insumo en el servidor.");
+                    }
+                });
+            }).start();
+
+        } catch (NumberFormatException e) {
+            mostrarError("Los campos de stock mínimo y máximo deben ser números válidos.");
+        }
+    }
+
+    private String resolverCategoriaInteligente(String catIngresada) {
+        String limpia = catIngresada.trim().replaceAll("\\s+", " ");
+        String normIngresada = normalizarTexto(limpia);
+
+        for (String existente : cmbCategoria.getItems()) {
+            if (existente != null && normalizarTexto(existente).equals(normIngresada)) {
+                return existente;
+            }
+        }
+        return limpia.substring(0, 1).toUpperCase() + limpia.substring(1);
+    }
+
+    private String normalizarTexto(String texto) {
+        if (texto == null) return "";
+        return Normalizer.normalize(texto.trim().toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .replaceAll("\\s+", " ");
     }
 
 
