@@ -205,6 +205,21 @@ public class ApiClient {
             return httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode() == 200;
         } catch (Exception e) { return false; }
     }
+    public static boolean actualizarInsumoEnServidor(Insumo insumo) {
+        try {
+            String json = mapper.writeValueAsString(insumo);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL + "/insumos/" + codificar(insumo.getCodigo())))
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            int code = httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+            return code >= 200 && code < 300;
+        } catch (Exception e) {
+            System.err.println("Error al actualizar insumo: " + e.getMessage());
+            return false;
+        }
+    }
 
     public static boolean inactivarInsumoEnServidor(String codigo) {
         try {

@@ -16,6 +16,10 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.layout.AnchorPane;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.collections.ListChangeListener;
+import javafx.geometry.Pos;
+import javafx.scene.layout.HBox;
 
 import java.util.Comparator;
 import java.util.Map;
@@ -24,14 +28,16 @@ import java.util.Optional;
 public class EditarRecetaController {
 
     @FXML private AnchorPane rootPane;
-    @FXML private Label lblTituloProducto;
-    @FXML private Label lblUnidadInsumo; // Opcional en EditarReceta.fxml (null-safe)
+    @FXML private Label lblTituloProducto, lblUnidadInsumo, lblRendimientoStock;
     @FXML private ComboBox<Insumo> cmbInsumos;
+    @FXML private ComboBox<Producto> cmbCopiarReceta;
+    @FXML private HBox hboxAtajosCantidad;
     @FXML private TextField txtCantidad;
     @FXML private TableView<ProductosController.DetalleRecetaUI> tablaReceta;
     @FXML private TableColumn<ProductosController.DetalleRecetaUI, String> colInsumo;
-    @FXML private TableColumn<ProductosController.DetalleRecetaUI, String> colCantidad;
-    @FXML private Button btnCancelar;
+    @FXML private TableColumn<ProductosController.DetalleRecetaUI, Double> colCantidad;
+    @FXML private TableColumn<ProductosController.DetalleRecetaUI, Void> colAcciones;
+    @FXML private Button btnAgregarIngrediente, btnCancelar, btnGuardar;
 
     private double xOffset = 0;
     private double yOffset = 0;
@@ -44,8 +50,10 @@ public class EditarRecetaController {
     @FXML
     public void initialize() {
         colInsumo.setCellValueFactory(new PropertyValueFactory<>("nombreInsumo"));
-        colCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidadConUnidad"));
+        configurarColumnaCantidadEditable();
+        configurarColumnaAcciones();
         tablaReceta.setItems(listaReceta);
+        listaReceta.addListener((ListChangeListener<ProductosController.DetalleRecetaUI>) c -> actualizarRendimientoStock());
 
         if (App.attizos.getInventario() != null && App.attizos.getInventario().getInventarioInsumos() != null) {
             masterInsumos.addAll(
@@ -111,6 +119,20 @@ public class EditarRecetaController {
 
         cmbInsumos.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             actualizarIndicadorUnidad(newVal);
+            actualizarAtajosPorUnidad(newVal);
+
+            if (newVal != null) {
+                ProductosController.DetalleRecetaUI yaEnTabla = buscarEnLista(newVal.getCodigo());
+                if (yaEnTabla != null) {
+                    if (btnAgregarIngrediente != null) btnAgregarIngrediente.setText("🔄 Actualizar");
+                    txtCantidad.setText(String.valueOf(yaEnTabla.getCantidad()));
+                    txtCantidad.selectAll();
+                } else if (btnAgregarIngrediente != null) {
+                    btnAgregarIngrediente.setText("➕ Añadir");
+                }
+            } else if (btnAgregarIngrediente != null) {
+                btnAgregarIngrediente.setText("➕ Añadir");
+            }
         });
 
         cmbInsumos.getEditor().setOnKeyPressed(event -> {
@@ -150,6 +172,15 @@ public class EditarRecetaController {
         listaReceta.clear();
         lblTituloProducto.setText("Receta de: " + producto.getNombreConTamano());
 
+        if (cmbCopiarReceta != null && App.attizos.getMenu() != null) {
+            cmbCopiarReceta.setItems(FXCollections.observableArrayList(
+                    App.attizos.getMenu().stream()
+                            .filter(p -> p.getId() != producto.getId() && p.tieneReceta())
+                            .sorted(Comparator.comparing(Producto::getNombreConTamano, String.CASE_INSENSITIVE_ORDER))
+                            .toList()
+            ));
+        }
+
         if (producto.getReceta() != null) {
             for (Map.Entry<String, Double> entry : producto.getReceta().getIngredientes().entrySet()) {
                 Insumo ins = App.attizos.getInventario().buscarInsumo(entry.getKey());
@@ -158,6 +189,33 @@ public class EditarRecetaController {
                 }
             }
         }
+        actualizarRendimientoStock();
+    }
+
+    @FXML
+    void copiarRecetaDeProducto(ActionEvent event) {
+        if (cmbCopiarReceta == null || cmbCopiarReceta.getValue() == null) {
+            mostrarAlerta("Selección vacía", "Elige primero un producto de la lista para importar su receta.");
+            return;
+        }
+        Producto fuente = cmbCopiarReceta.getValue();
+        if (fuente.getReceta() == null || fuente.getReceta().esVacia()) return;
+
+        listaReceta.clear();
+        for (Map.Entry<String, Double> entry : fuente.getReceta().getIngredientes().entrySet()) {
+            Insumo ins = App.attizos.getInventario().buscarInsumo(entry.getKey());
+            if (ins != null) {
+                listaReceta.add(new ProductosController.DetalleRecetaUI(ins, entry.getValue()));
+            }
+        }
+        actualizarRendimientoStock();
+    }
+
+    private ProductosController.DetalleRecetaUI buscarEnLista(String codigo) {
+        for (ProductosController.DetalleRecetaUI det : listaReceta) {
+            if (det.getInsumo().getCodigo().equals(codigo)) return det;
+        }
+        return null;
     }
 
     @FXML
@@ -172,13 +230,6 @@ public class EditarRecetaController {
             return;
         }
 
-        for (ProductosController.DetalleRecetaUI det : listaReceta) {
-            if (det.getInsumo().getCodigo().equals(insumoSel.getCodigo())) {
-                AlertaPersonalizada.mostrarAlerta("Duplicado", "El insumo ya está en la tabla. Use clic derecho para editar cantidad.", Alert.AlertType.WARNING);
-                return;
-            }
-        }
-
         try {
             double cant = Double.parseDouble(txtCantidad.getText().trim().replace(",", "."));
             String uni = obtenerUnidadLimpia(insumoSel).toLowerCase();
@@ -187,11 +238,20 @@ public class EditarRecetaController {
                 return;
             }
 
-            listaReceta.add(new ProductosController.DetalleRecetaUI(insumoSel, cant));
+            ProductosController.DetalleRecetaUI existente = buscarEnLista(insumoSel.getCodigo());
+            if (existente != null) {
+                existente.setCantidad(cant);
+                tablaReceta.refresh();
+                actualizarRendimientoStock();
+            } else {
+                listaReceta.add(new ProductosController.DetalleRecetaUI(insumoSel, cant));
+            }
+
             cmbInsumos.getSelectionModel().clearSelection();
             cmbInsumos.getEditor().clear();
             txtCantidad.clear();
             actualizarIndicadorUnidad(null);
+            actualizarAtajosPorUnidad(null);
             Platform.runLater(() -> cmbInsumos.requestFocus());
 
         } catch (NumberFormatException e) {
@@ -206,37 +266,40 @@ public class EditarRecetaController {
             return;
         }
 
-        Optional<ButtonType> respuesta = DialogoPersonalizado.mostrarDialogoConfirmacion(
-                "Confirmar Cambios",
-                "¿Está seguro de sobreescribir la receta de " + productoEdicion.getNombreConTamano() + "?",
-                "Esta acción afectará los cálculos de stock para futuras ventas."
-        );
+        Receta nuevaReceta = new Receta();
+        for (ProductosController.DetalleRecetaUI det : listaReceta) {
+            nuevaReceta.agregarIngrediente(det.getInsumo().getCodigo(), det.getCantidad());
+        }
 
-        if (respuesta.isPresent() && respuesta.get() == ButtonType.OK) {
-            Receta nuevaReceta = new Receta();
-            for (ProductosController.DetalleRecetaUI det : listaReceta) {
-                nuevaReceta.agregarIngrediente(det.getInsumo().getCodigo(), det.getCantidad());
-            }
+        if (btnGuardar != null) {
+            btnGuardar.setDisable(true);
+            btnGuardar.setText("⏳ Guardando...");
+        }
 
+        new Thread(() -> {
             boolean exito = ApiClient.guardarRecetaEnServidor(productoEdicion.getId(), nuevaReceta);
 
             if (exito) {
                 productoEdicion.setReceta(nuevaReceta);
                 String operador = (App.usuarioLogueado != null) ? App.usuarioLogueado.getUsername() : "Admin";
                 App.registrarAuditoria(operador, "Receta", productoEdicion.getNombreConTamano(), "Actualización", 0, "Receta modificada vía Modal");
-
-                new Thread(() -> {
-                    ConexionSQLite.subirAuditoriaPendiente();
-                    ConexionSQLite.sincronizarProductos();
-                    WebSocketManager.notificarCambio("SYNC_CATALOGO");
-                }).start();
-
-                AlertaPersonalizada.mostrarAlerta("Éxito", "Receta actualizada correctamente.", Alert.AlertType.INFORMATION);
-                cerrarVentana();
-            } else {
-                AlertaPersonalizada.mostrarAlerta("Error", "No se pudo guardar en la Base de Datos.", Alert.AlertType.ERROR);
+                ConexionSQLite.subirAuditoriaPendiente();
+                ConexionSQLite.sincronizarProductos();
+                WebSocketManager.notificarCambio("SYNC_CATALOGO");
             }
-        }
+
+            Platform.runLater(() -> {
+                if (btnGuardar != null) {
+                    btnGuardar.setDisable(false);
+                    btnGuardar.setText("💾 Guardar Receta");
+                }
+                if (exito) {
+                    cerrarVentana();
+                } else {
+                    AlertaPersonalizada.mostrarAlerta("Error", "No se pudo guardar en la Base de Datos.", Alert.AlertType.ERROR);
+                }
+            });
+        }).start();
     }
 
     @FXML
@@ -249,46 +312,207 @@ public class EditarRecetaController {
         stage.close();
     }
 
-    private void configurarMenuContextual() {
-        ContextMenu contextMenu = new ContextMenu();
-        MenuItem itemModificar = new MenuItem("✏ Modificar cantidad");
-        MenuItem itemEliminar = new MenuItem("🗑 Eliminar ingrediente");
+    private void configurarColumnaCantidadEditable() {
+        colCantidad.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().getCantidad()));
+        colCantidad.setCellFactory(col -> new TableCell<ProductosController.DetalleRecetaUI, Double>() {
+            private TextField textField;
 
-        itemModificar.setOnAction(e -> {
-            ProductosController.DetalleRecetaUI sel = tablaReceta.getSelectionModel().getSelectedItem();
-            if (sel != null) {
-                String uniTexto = sel.getUnidad();
-                String sufijo = uniTexto.isEmpty() ? "" : " (" + uniTexto + ")";
-                String pregunta = uniTexto.isEmpty()
-                        ? "Ingrese la nueva cantidad:"
-                        : "Ingrese la nueva cantidad en " + uniTexto + ":";
+            @Override
+            public void startEdit() {
+                if (!isEmpty()) {
+                    super.startEdit();
+                    textField = new TextField(formatearNum(getItem()));
+                    textField.setPrefWidth(75);
+                    textField.setOnKeyPressed(e -> {
+                        if (e.getCode() == KeyCode.ENTER) { confirmar(); e.consume(); }
+                        else if (e.getCode() == KeyCode.ESCAPE) { cancelEdit(); e.consume(); }
+                    });
+                    textField.focusedProperty().addListener((o, a, b) -> { if (!b && isEditing()) confirmar(); });
+                    setText(null);
+                    setGraphic(textField);
+                    textField.selectAll();
+                    textField.requestFocus();
+                }
+            }
 
-                DialogoPersonalizado.mostrarDialogo(
-                        "Modificar Cantidad",
-                        "Modificando: " + sel.getNombreInsumo() + sufijo,
-                        pregunta,
-                        String.valueOf(sel.getCantidad())
-                ).ifPresent(val -> {
-                    try {
-                        double cant = Double.parseDouble(val.trim().replace(",", "."));
-                        if (!validarRangoCantidad(cant, uniTexto.toLowerCase())) {
-                            return;
-                        }
-                        sel.setCantidad(cant);
-                        tablaReceta.refresh();
-                    } catch (NumberFormatException ex) {
-                        mostrarAlerta("Error", "Ingrese un número válido.");
+            @Override
+            public void cancelEdit() {
+                super.cancelEdit();
+                setText(formatearConUnidad(getItem()));
+                setGraphic(null);
+            }
+
+            @Override
+            protected void updateItem(Double item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else if (isEditing()) {
+                    setText(null);
+                    setGraphic(textField);
+                } else {
+                    setText(formatearConUnidad(item));
+                    setGraphic(null);
+                    setStyle("-fx-alignment: CENTER; -fx-cursor: hand; -fx-font-weight: bold;");
+                }
+            }
+
+            private void confirmar() {
+                ProductosController.DetalleRecetaUI det = getTableRow() != null ? getTableRow().getItem() : null;
+                if (det == null) { cancelEdit(); return; }
+                try {
+                    double val = Double.parseDouble(textField.getText().trim().replace(",", "."));
+                    if (!validarRangoCantidad(val, det.getUnidad().toLowerCase())) { cancelEdit(); return; }
+                    det.setCantidad(val);
+                    commitEdit(val);
+                    tablaReceta.refresh();
+                    actualizarRendimientoStock();
+                } catch (NumberFormatException ex) {
+                    mostrarAlerta("Error", "Ingrese un número válido.");
+                    cancelEdit();
+                }
+            }
+
+            private String formatearConUnidad(Double val) {
+                if (val == null) return "";
+                ProductosController.DetalleRecetaUI det = getTableRow() != null ? getTableRow().getItem() : null;
+                String uni = (det != null) ? det.getUnidad() : "";
+                String n = formatearNum(val);
+                return uni.isEmpty() ? n : n + " " + uni;
+            }
+
+            private String formatearNum(Double val) {
+                return (val == Math.floor(val)) ? String.valueOf(val.longValue()) : String.valueOf(val);
+            }
+        });
+        tablaReceta.setEditable(true);
+    }
+
+    private void configurarColumnaAcciones() {
+        if (colAcciones == null) return;
+        colAcciones.setCellFactory(col -> new TableCell<ProductosController.DetalleRecetaUI, Void>() {
+            private final Button btnMenos = new Button("-");
+            private final Button btnMas = new Button("+");
+            private final Button btnEliminar = new Button("🗑");
+            private final HBox box = new HBox(5, btnMenos, btnMas, btnEliminar);
+
+            {
+                box.setAlignment(Pos.CENTER);
+                String base = "-fx-padding: 2 8; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-cursor: hand;";
+                btnMenos.setStyle(base + "-fx-background-color: #F3F4F6; -fx-text-fill: #111111;");
+                btnMas.setStyle(base + "-fx-background-color: #E8F5E9; -fx-text-fill: #218C4E;");
+                btnEliminar.setStyle(base + "-fx-background-color: #FFEBEE; -fx-text-fill: #D32F2F;");
+
+                btnMenos.setOnAction(e -> ajustarFila(getIndex(), -1));
+                btnMas.setOnAction(e -> ajustarFila(getIndex(), 1));
+                btnEliminar.setOnAction(e -> {
+                    if (getIndex() >= 0 && getIndex() < listaReceta.size()) {
+                        listaReceta.remove(getIndex());
                     }
                 });
             }
-        });
 
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty ? null : box);
+            }
+        });
+    }
+
+    private void ajustarFila(int index, int dir) {
+        if (index < 0 || index >= listaReceta.size()) return;
+        ProductosController.DetalleRecetaUI det = listaReceta.get(index);
+        String uni = det.getUnidad().toLowerCase();
+        double paso = (uni.equals("g") || uni.equals("ml")) ? 10.0
+                : (uni.equals("kg") || uni.equals("lt")) ? 0.1
+                : 1.0;
+
+        double nueva = Math.round((det.getCantidad() + (paso * dir)) * 1000.0) / 1000.0;
+        if (nueva < 0.001) return;
+        det.setCantidad(nueva);
+        tablaReceta.refresh();
+        actualizarRendimientoStock();
+    }
+
+    private void actualizarAtajosPorUnidad(Insumo insumo) {
+        if (hboxAtajosCantidad == null) return;
+        hboxAtajosCantidad.getChildren().clear();
+
+        if (insumo == null) {
+            hboxAtajosCantidad.setVisible(false);
+            hboxAtajosCantidad.setManaged(false);
+            return;
+        }
+
+        String uni = obtenerUnidadLimpia(insumo).toLowerCase();
+        double[] incrementos = (uni.equals("g") || uni.equals("ml")) ? new double[]{25, 50, 100, 250}
+                : (uni.equals("kg") || uni.equals("lt")) ? new double[]{0.25, 0.5, 1.0}
+                : new double[]{1, 2, 5};
+
+        Label lbl = new Label("Atajos:");
+        lbl.setStyle("-fx-text-fill: #7A5C00; -fx-font-size: 11px; -fx-font-weight: bold;");
+        hboxAtajosCantidad.getChildren().add(lbl);
+
+        for (double inc : incrementos) {
+            String etiqueta = "+" + ((inc == Math.floor(inc)) ? String.valueOf((long) inc) : String.valueOf(inc))
+                    + (uni.isEmpty() ? "" : " " + uni);
+            Button btn = new Button(etiqueta);
+            btn.setStyle("-fx-background-color: #FFFFFF; -fx-border-color: #DAA520; -fx-border-radius: 12; -fx-background-radius: 12; -fx-text-fill: #7A5C00; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 2 8; -fx-cursor: hand;");
+            btn.setOnAction(e -> {
+                double actual = 0;
+                try {
+                    if (!txtCantidad.getText().trim().isEmpty()) {
+                        actual = Double.parseDouble(txtCantidad.getText().trim().replace(",", "."));
+                    }
+                } catch (NumberFormatException ignored) {}
+                double suma = Math.round((actual + inc) * 1000.0) / 1000.0;
+                txtCantidad.setText((suma == Math.floor(suma)) ? String.valueOf((long) suma) : String.valueOf(suma));
+                txtCantidad.requestFocus();
+            });
+            hboxAtajosCantidad.getChildren().add(btn);
+        }
+
+        hboxAtajosCantidad.setVisible(true);
+        hboxAtajosCantidad.setManaged(true);
+    }
+
+    private void actualizarRendimientoStock() {
+        if (lblRendimientoStock == null) return;
+        if (listaReceta.isEmpty()) {
+            lblRendimientoStock.setText("📊 Rendimiento estimado con stock actual: -");
+            return;
+        }
+
+        int minPorciones = Integer.MAX_VALUE;
+        String insumoLimitante = "";
+
+        for (ProductosController.DetalleRecetaUI det : listaReceta) {
+            if (det.getCantidad() <= 0) continue;
+            int posibles = (int) Math.floor(det.getInsumo().getStockActual() / det.getCantidad());
+            if (posibles < minPorciones) {
+                minPorciones = posibles;
+                insumoLimitante = det.getNombreInsumo();
+            }
+        }
+
+        if (minPorciones == Integer.MAX_VALUE) {
+            lblRendimientoStock.setText("📊 Rendimiento estimado con stock actual: -");
+        } else {
+            lblRendimientoStock.setText("📊 Con el stock actual alcanza para preparar: " + minPorciones + " unidades (limitado por " + insumoLimitante + ")");
+        }
+    }
+
+    private void configurarMenuContextual() {
+        ContextMenu contextMenu = new ContextMenu();
+        MenuItem itemEliminar = new MenuItem("🗑 Eliminar ingrediente");
         itemEliminar.setOnAction(e -> {
             ProductosController.DetalleRecetaUI sel = tablaReceta.getSelectionModel().getSelectedItem();
             if (sel != null) listaReceta.remove(sel);
         });
+        contextMenu.getItems().add(itemEliminar);
 
-        contextMenu.getItems().addAll(itemModificar, itemEliminar);
         tablaReceta.setRowFactory(tv -> {
             TableRow<ProductosController.DetalleRecetaUI> row = new TableRow<>();
             row.setOnContextMenuRequested(event -> {
