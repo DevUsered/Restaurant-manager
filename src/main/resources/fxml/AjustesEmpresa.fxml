@@ -29,6 +29,7 @@
                 <Label text="MÓDULOS ACTIVOS" textFill="#B89728" style="-fx-font-weight: bold; -fx-font-size: 11px;"/>
                 <CheckBox fx:id="chkTieneCocina" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
                 <CheckBox fx:id="chkImpresion" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
+                <CheckBox fx:id="chkQrManual" onAction="#actualizarTextosChecks" text="Cobro QR Manual (QR impreso / verificación en celular)" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
             </VBox>
 
             <VBox spacing="8">

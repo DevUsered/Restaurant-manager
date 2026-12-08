@@ -17,6 +17,10 @@ public class ConfigurationApp {
     public static String ipServidor = "localhost";
     public static String nombreRestaurante;
     public static int segundosNotificacion = 0;
+    public static boolean qrManual = false;
+
+    public static boolean isQrManual() { return qrManual; }
+    public static void setQrManual(boolean qrManual) { ConfigurationApp.qrManual = qrManual; }
 
     public static void cargarConfiguracion() {
         File archivoConfig = new File(RUTA_ARCHIVO);
@@ -39,6 +43,7 @@ public class ConfigurationApp {
             }catch(NumberFormatException e){
                 segundosNotificacion = 8;
             }
+            qrManual = Boolean.parseBoolean(propiedades.getProperty("app.modulo.qr.manual", "false"));
 
             Attizos.Backend.Api.ApiClient.configurarIpServidor(ipServidor);
 
@@ -47,10 +52,14 @@ public class ConfigurationApp {
         }
     }
     public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre) {
-        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotificacion);
+        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotificacion, qrManual);
     }
 
     public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre, int segundosNotif) {
+        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotif, qrManual);
+    }
+
+    public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre, int segundosNotif, boolean usarQrManual) {
         File carpeta = new File(RUTA_CARPETA);
         if (!carpeta.exists()) carpeta.mkdirs();
 
@@ -62,6 +71,7 @@ public class ConfigurationApp {
         propiedades.setProperty("app.servidor.ip", ip);
         propiedades.setProperty("app.negocio.nombre", nombre);
         propiedades.setProperty("app.notificacion.segundos", String.valueOf(segundosSeguros));
+        propiedades.setProperty("app.modulo.qr.manual", String.valueOf(usarQrManual));
 
         try (FileOutputStream fos = new FileOutputStream(RUTA_ARCHIVO)) {
             propiedades.store(fos, "Configuración del Punto de Venta Craft POS");
@@ -72,6 +82,8 @@ public class ConfigurationApp {
             ipServidor = ip;
             nombreRestaurante = nombre;
             esPrimeraVez = false;
+            qrManual = usarQrManual;
+            segundosNotificacion = segundosSeguros;
 
             Attizos.Backend.Api.ApiClient.configurarIpServidor(ipServidor);
         } catch (Exception e) {

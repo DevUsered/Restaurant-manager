@@ -419,6 +419,17 @@ public class VentasController {
             mostrarAlerta("Carrito Vacío","⚠ Agregue productos antes de cobrar.",Alert.AlertType.WARNING);
             return;
         }
+        if (ConfigurationApp.isQrManual()) {
+            boolean confirmado = AlertaPersonalizada.mostrarConfirmacion(
+                    "Cobro con QR",
+                    String.format("Total: Bs. %.2f\n\n¿Confirmas que el pago por QR llegó al celular?", facturaActual.getTotal())
+            );
+            if (confirmado) {
+                procesarVentaFinal("QR");
+            }
+            return;
+        }
+
         if(!ApiClient.isServidorDisponible()){
             mostrarAlerta("Servidor No Disponible", "El cobro por QR requiere conexión con el servidor central.", Alert.AlertType.WARNING);
             return;
@@ -567,8 +578,11 @@ public class VentasController {
         final String clienteFinal = nombreCli;
         final boolean usarCocina = ConfigurationApp.isTieneCocina();
         final boolean usarImpresora = ConfigurationApp.isImpresionActivada();
-        final boolean enviarCocina = facturaActual.requierePreparacion() && usarCocina;
-        final String estadoVenta = enviarCocina ? "En cocina" : "Finalizada";
+        //final boolean enviarCocina = facturaActual.requierePreparacion() && usarCocina;
+        //final String estadoVenta = enviarCocina ? "En cocina" : "Finalizada";
+        final boolean requierePrep = facturaActual.requierePreparacion();
+        final boolean enviarPantallaCocina = requierePrep && usarCocina;
+        final String estadoVenta = enviarPantallaCocina ? "En cocina" : "Finalizada";
 
         facturaActual.setEstado(estadoVenta);
         facturaActual.setNombreCliente(clienteFinal);
@@ -657,7 +671,7 @@ public class VentasController {
                     procesandoVenta = false;
 
                     if (usarImpresora) {
-                        gestionarImpresionAsincrona(facturaSnapshot, ticketFinal, metodoPago, enviarCocina);
+                        gestionarImpresionAsincrona(facturaSnapshot, ticketFinal, metodoPago, requierePrep);
                     }
                 });
 

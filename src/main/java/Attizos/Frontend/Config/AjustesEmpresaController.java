@@ -21,6 +21,7 @@ public class AjustesEmpresaController implements Initializable {
 
     @FXML private CheckBox chkTieneCocina;
     @FXML private CheckBox chkImpresion;
+    @FXML private CheckBox chkQrManual;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -60,7 +61,7 @@ public class AjustesEmpresaController implements Initializable {
         // Cargamos los estados booleanos
         chkTieneCocina.setSelected(ConfigurationApp.isTieneCocina());
         chkImpresion.setSelected(ConfigurationApp.isImpresionActivada());
-
+        chkQrManual.setSelected(ConfigurationApp.isQrManual());
         // Disparamos la actualización visual de textos
         actualizarTextosChecks(null);
     }
@@ -79,6 +80,11 @@ public class AjustesEmpresaController implements Initializable {
         } else {
             chkImpresion.setText("🖨️ Impresión de Tickets: DESACTIVADA");
         }
+        if (chkQrManual.isSelected()) {
+            chkQrManual.setText("📱 Cobro QR: MANUAL (QR impreso)");
+        } else {
+            chkQrManual.setText("📱 Cobro QR: AUTOMÁTICO (Servidor)");
+        }
     }
 
     @FXML
@@ -95,7 +101,7 @@ public class AjustesEmpresaController implements Initializable {
 
         boolean nuevaCocina = chkTieneCocina.isSelected();
         boolean nuevaImpresion = chkImpresion.isSelected();
-
+        boolean nuevoQrManual = chkQrManual.isSelected();
         StringBuilder cambios = new StringBuilder();
         boolean hayCambios = false;
 
@@ -123,6 +129,13 @@ public class AjustesEmpresaController implements Initializable {
                    .append("s\n");
             hayCambios = true;
         }
+        if (nuevoQrManual != ConfigurationApp.isQrManual()) {
+            cambios.append("• Cobro QR: ")
+                .append(nuevoQrManual ? "Manual (QR impreso)" : "Automático (Servidor)")
+                .append("\n");
+            hayCambios = true;
+        }
+
 
         // Si no tocó nada, evitamos guardar innecesariamente
         if (!hayCambios) {
@@ -138,11 +151,11 @@ public class AjustesEmpresaController implements Initializable {
         );
 
         if (respuesta.isPresent() && respuesta.get() == ButtonType.OK) {
-            ejecutarGuardadoEnNubeYLocal(nuevoNombre, nuevaIp, nuevaCocina, nuevaImpresion, nuevosSegundos);
+            ejecutarGuardadoEnNubeYLocal(nuevoNombre, nuevaIp, nuevaCocina, nuevaImpresion, nuevosSegundos, nuevoQrManual);
         }
     }
 
-    private void ejecutarGuardadoEnNubeYLocal(String nuevoNombre, String nuevaIp, boolean nuevaCocina, boolean nuevaImpresion, int nuevosSegundos) {
+    private void ejecutarGuardadoEnNubeYLocal(String nuevoNombre, String nuevaIp, boolean nuevaCocina, boolean nuevaImpresion, int nuevosSegundos, boolean nuevoQrManual) {
 
         if (!nuevaIp.equals(ConfigurationApp.getIpServidor()) && !nuevaIp.equalsIgnoreCase("localhost")) {
             System.out.println("🔄 Verificando nueva IP del servidor: " + nuevaIp);
@@ -156,7 +169,7 @@ public class AjustesEmpresaController implements Initializable {
             }
         }
 
-        ConfigurationApp.guardarConfiguracionNueva(nuevaCocina, nuevaImpresion, nuevaIp, nuevoNombre, nuevosSegundos);
+        ConfigurationApp.guardarConfiguracionNueva(nuevaCocina, nuevaImpresion, nuevaIp, nuevoNombre, nuevosSegundos, nuevoQrManual);
 
         App.setNombre(nuevoNombre);
         if (App.attizos != null) {
