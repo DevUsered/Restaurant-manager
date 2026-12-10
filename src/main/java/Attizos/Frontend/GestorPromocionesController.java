@@ -25,50 +25,35 @@ import javafx.stage.Stage;
 import javafx.util.StringConverter;
 
 import java.io.File;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class GestorPromocionesController {
 
-    @FXML
-    private AnchorPane rootPane;
+    @FXML private AnchorPane rootPane;
 
-    @FXML
-    private TableView<Promocion> tablaPromos;
-    @FXML
-    private TableColumn<Promocion, Integer> colId;
-    @FXML
-    private TableColumn<Promocion, String> colNombrePromo, colInicio, colFin, colEstado, colDias;
-    @FXML
-    private TableColumn<Promocion, Double> colPrecio;
+    @FXML private TableView<Promocion> tablaPromos;
+    @FXML private TableColumn<Promocion, Integer> colId;
+    @FXML private TableColumn<Promocion, String> colNombrePromo, colInicio, colFin, colEstado, colDias;
+    @FXML private TableColumn<Promocion, Double> colPrecio;
 
-    @FXML
-    private Label lblTituloFormulario;
-    @FXML
-    private TextField txtNombre, txtPrecio, txtCantidad;
-    @FXML
-    private DatePicker dpInicio, dpFin;
-    @FXML
-    private ComboBox<Producto> cmbProductosMenu;
-    @FXML
-    private ImageView imgPreview;
-    @FXML
-    private Button btnAgregarAlCombo;
+    @FXML private Label lblTituloFormulario;
+    @FXML private TextField txtNombre, txtPrecio, txtCantidad;
+    @FXML private DatePicker dpInicio, dpFin;
+    @FXML private ComboBox<Producto> cmbProductosMenu;
+    @FXML private ImageView imgPreview;
+    @FXML private Button btnAgregarAlCombo;
 
-    @FXML
-    private TableView<DetalleCombo> tablaContenido;
-    @FXML
-    private TableColumn<DetalleCombo, String> colCProducto;
-    @FXML
-    private TableColumn<DetalleCombo, Integer> colCCantidad;
+    @FXML private TableView<DetalleCombo> tablaContenido;
+    @FXML private TableColumn<DetalleCombo, String> colCProducto;
+    @FXML private TableColumn<DetalleCombo, Integer> colCCantidad;
     @FXML private CheckBox chkLunes, chkMartes, chkMiercoles, chkJueves, chkViernes, chkSabado, chkDomingo;
     private CheckBox[] checksDias;
     private boolean isMaximized = false;
     private double widthNormal, heightNormal, xNormal, yNormal;
-
 
     private ObservableList<Promocion> listaPromosVisibles = FXCollections.observableArrayList();
     private ObservableList<DetalleCombo> detallesTemporales = FXCollections.observableArrayList();
@@ -89,10 +74,10 @@ public class GestorPromocionesController {
         cargarDatos();
         configurarBuscadorInteligente();
         configurarMenuContextualContenido();
-        WebSocketManager.setAccionMenu(() ->{
-            new Thread(() ->{
+        WebSocketManager.setAccionMenu(() -> {
+            new Thread(() -> {
                 App.sincronizarDatosDesdeServidor();
-                Platform.runLater(() ->{
+                Platform.runLater(() -> {
                     cargarDatos();
                     tablaPromos.refresh();
                     System.out.println("Tabla actualizada...");
@@ -107,8 +92,6 @@ public class GestorPromocionesController {
         txtCantidad.setStyle("-fx-background-color: #FFFFFF; -fx-border-color: #DDDDDD; -fx-border-radius: 5; -fx-padding: 8; -fx-prompt-text-fill: #999999; " + estiloTextoOscuro);
         dpInicio.getEditor().setStyle(estiloTextoOscuro + " -fx-background-color: #FFFFFF;");
         dpFin.getEditor().setStyle(estiloTextoOscuro + " -fx-background-color: #FFFFFF;");
-
-        // Estilizar el campo de texto interno del ComboBox Editable para máxima visibilidad
         cmbProductosMenu.getEditor().setStyle(estiloTextoOscuro + " -fx-background-color: transparent; -fx-prompt-text-fill: #999999;");
     }
 
@@ -118,21 +101,24 @@ public class GestorPromocionesController {
             public String toString(Producto p) {
                 return p == null ? "" : p.getNombreConTamano();
             }
+
             @Override
             public Producto fromString(String string) {
+                if (string == null || string.trim().isEmpty()) return null;
                 return masterMenu.stream()
-                        .filter(p -> p.getNombreConTamano().equalsIgnoreCase(string))
+                        .filter(p -> p.getNombreConTamano().equalsIgnoreCase(string.trim()))
                         .findFirst().orElse(null);
             }
         });
 
         cmbProductosMenu.getEditor().textProperty().addListener((obs, oldVal, newVal) -> {
             Producto seleccionado = cmbProductosMenu.getSelectionModel().getSelectedItem();
-            if (seleccionado != null && seleccionado.getNombre().equals(newVal)) return;
+            if (seleccionado != null && seleccionado.getNombreConTamano().equals(newVal)) return;
 
+            String filtro = newVal == null ? "" : normalizarTexto(newVal);
             filteredMenu.setPredicate(producto -> {
-                if (newVal == null || newVal.isEmpty()) return true;
-                return producto.getNombre().toLowerCase().contains(newVal.toLowerCase());
+                if (filtro.isEmpty()) return true;
+                return normalizarTexto(producto.getNombreConTamano()).contains(filtro);
             });
 
             if (newVal != null && !newVal.isEmpty() && !cmbProductosMenu.isShowing()) {
@@ -190,7 +176,7 @@ public class GestorPromocionesController {
         colDias.setCellValueFactory(c -> new SimpleStringProperty(convertirNumerosADias(c.getValue().getDiasValidos())));
         tablaPromos.setItems(listaPromosVisibles);
 
-        colCProducto.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getProducto().getNombre()));
+        colCProducto.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getProducto().getNombreConTamano()));
         colCCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidad"));
         tablaContenido.setItems(detallesTemporales);
 
@@ -205,7 +191,7 @@ public class GestorPromocionesController {
                     setText(null);
                     setStyle("-fx-background-color: transparent;");
                 } else {
-                    setText(item.getNombre() + " (Bs." + item.getPrecio() + ")");
+                    setText(item.getNombreConTamano() + "  (Bs. " + String.format("%.2f", item.getPrecio()) + ")");
                     setStyle("-fx-text-fill: #111111; -fx-font-weight: bold;");
                 }
             }
@@ -227,18 +213,40 @@ public class GestorPromocionesController {
         listaPromosVisibles.clear();
         masterMenu.clear();
 
-        for(Promocion promo : App.attizos.getPromocionesActivas()) {
+        for (Promocion promo : App.attizos.getPromocionesActivas()) {
             if (promo.getEstado() != null && promo.getEstado().equals("Activo")) {
                 listaPromosVisibles.add(promo);
             }
         }
         if (App.attizos.getMenu() != null) {
+            List<Producto> activos = new ArrayList<>();
             for (Producto p : App.attizos.getMenu()) {
                 if (p.getEstado() != null && p.getEstado().equals("Activo") && !p.getCategoria().equalsIgnoreCase("Promocion")) {
-                    masterMenu.add(p);
+                    activos.add(p);
                 }
             }
+            activos.sort(Comparator
+                    .comparing(Producto::getNombre, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparingInt(p -> ordenTamano(p.getTamano())));
+            masterMenu.addAll(activos);
         }
+    }
+
+    private int ordenTamano(String tamano) {
+        if (tamano == null || tamano.trim().isEmpty()) return 0;
+        return switch (normalizarTexto(tamano)) {
+            case "pequeno" -> 1;
+            case "mediano" -> 2;
+            case "grande" -> 3;
+            default -> 4;
+        };
+    }
+
+    private String normalizarTexto(String texto) {
+        if (texto == null) return "";
+        return Normalizer.normalize(texto.trim().toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .replaceAll("\\s+", " ");
     }
 
     @FXML
@@ -318,7 +326,7 @@ public class GestorPromocionesController {
 
             LocalDate inicio = dpInicio.getValue();
             LocalDate fin = dpFin.getValue();
-            if(inicio != null && fin != null && inicio.isAfter(fin)) {
+            if (inicio != null && fin != null && inicio.isAfter(fin)) {
                 AlertaPersonalizada.mostrarAlerta("Error", "La fecha de inicio debe ser anterior a la fecha de fin.", Alert.AlertType.WARNING);
                 return;
             }
@@ -328,8 +336,8 @@ public class GestorPromocionesController {
                 promoAGuardar.agregarProducto(dc.getProducto(), dc.getCantidad());
             }
             StringBuilder diasSeleccionados = new StringBuilder();
-            for(int i = 0; i < checksDias.length; i++) {
-                if(checksDias[i].isSelected()){
+            for (int i = 0; i < checksDias.length; i++) {
+                if (checksDias[i].isSelected()) {
                     diasSeleccionados.append(i + 1).append(",");
                 }
             }
@@ -373,7 +381,7 @@ public class GestorPromocionesController {
     }
 
     private boolean actualizarPromocionEnBaseDeDatos(Promocion promo) {
-       return ApiClient.actualizarPromocionServidor(promo);
+        return ApiClient.actualizarPromocionServidor(promo);
     }
 
     @FXML
@@ -387,16 +395,16 @@ public class GestorPromocionesController {
         txtPrecio.setText(String.valueOf(sel.getPrecio()));
         dpInicio.setValue(sel.getFechaInicio());
         dpFin.setValue(sel.getFechaFin());
-        for(CheckBox c : checksDias) c.setSelected(false);
-        if(sel.getDiasValidos() != null && !sel.getDiasValidos().equals("Todos")){
+        for (CheckBox c : checksDias) c.setSelected(false);
+        if (sel.getDiasValidos() != null && !sel.getDiasValidos().equals("Todos")) {
             String[] diasArr = sel.getDiasValidos().split(",");
-            for(String d : diasArr){
-                try{
+            for (String d : diasArr) {
+                try {
                     int index = Integer.parseInt(d) - 1;
-                    if(index >= 0 && index < checksDias.length){
+                    if (index >= 0 && index < checksDias.length) {
                         checksDias[index].setSelected(true);
                     }
-                }catch (NumberFormatException e){}
+                } catch (NumberFormatException e) {}
             }
         }
 
@@ -472,8 +480,8 @@ public class GestorPromocionesController {
         imgPreview.setImage(null);
         archivoImagenSeleccionada = null;
         detallesTemporales.clear();
-        if(checksDias != null){
-            for(CheckBox c : checksDias){
+        if (checksDias != null) {
+            for (CheckBox c : checksDias) {
                 c.setSelected(false);
             }
         }
@@ -484,33 +492,35 @@ public class GestorPromocionesController {
         Stage stage = (Stage) rootPane.getScene().getWindow();
         stage.close();
     }
-    private String convertirNumerosADias(String diasValidos){
-        if(diasValidos.equals("Todos") || diasValidos.trim().isEmpty()){
+
+    private String convertirNumerosADias(String diasValidos) {
+        if (diasValidos.equals("Todos") || diasValidos.trim().isEmpty()) {
             return "Todos";
         }
         String[] mapeo = {"", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"};
         String[] nums = diasValidos.split(",");
         List<String> nombres = new ArrayList<>();
-        for(String n : nums){
-            try{
+        for (String n : nums) {
+            try {
                 int idx = Integer.parseInt(n.trim());
-                if(idx >= 1 && idx <= 7) nombres.add(mapeo[idx]);
-            }catch(Exception e){}
+                if (idx >= 1 && idx <= 7) nombres.add(mapeo[idx]);
+            } catch (Exception e) {}
         }
         return String.join(",", nombres);
     }
+
     @FXML
     void maximizarVentana(ActionEvent event) {
         Stage stage = (Stage) rootPane.getScene().getWindow();
         Button btn = (Button) event.getSource();
-        if(isMaximized){
+        if (isMaximized) {
             stage.setWidth(widthNormal);
             stage.setHeight(heightNormal);
             stage.setX(xNormal);
             stage.setY(yNormal);
             isMaximized = false;
             btn.setText("🗖");
-        }else{
+        } else {
             widthNormal = stage.getWidth();
             heightNormal = stage.getHeight();
             xNormal = stage.getX();
@@ -525,5 +535,4 @@ public class GestorPromocionesController {
             btn.setText("🗗");
         }
     }
-
 }

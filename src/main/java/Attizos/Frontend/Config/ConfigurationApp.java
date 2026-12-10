@@ -14,13 +14,21 @@ public class ConfigurationApp {
     public static String modoOperacion = "SERVIDOR";
     public static boolean tieneCocina = true;
     public static boolean impresionActivada = true;
+    public static boolean imprimirTicketCliente = true;
+    public static boolean imprimirTicketCocina = true;
     public static String ipServidor = "localhost";
     public static String nombreRestaurante;
-    public static int segundosNotificacion = 0;
+    public static int segundosNotificacion = 8;
     public static boolean qrManual = false;
 
     public static boolean isQrManual() { return qrManual; }
     public static void setQrManual(boolean qrManual) { ConfigurationApp.qrManual = qrManual; }
+
+    public static boolean isImprimirTicketCliente() { return imprimirTicketCliente; }
+    public static void setImprimirTicketCliente(boolean imprimirTicketCliente) { ConfigurationApp.imprimirTicketCliente = imprimirTicketCliente; }
+
+    public static boolean isImprimirTicketCocina() { return imprimirTicketCocina; }
+    public static void setImprimirTicketCocina(boolean imprimirTicketCocina) { ConfigurationApp.imprimirTicketCocina = imprimirTicketCocina; }
 
     public static void cargarConfiguracion() {
         File archivoConfig = new File(RUTA_ARCHIVO);
@@ -35,12 +43,14 @@ public class ConfigurationApp {
             modoOperacion = propiedades.getProperty("app.modo", "SERVIDOR");
             tieneCocina = Boolean.parseBoolean(propiedades.getProperty("app.modulo.cocina", "true"));
             impresionActivada = Boolean.parseBoolean(propiedades.getProperty("app.modulo.impresion", "true"));
+            imprimirTicketCliente = Boolean.parseBoolean(propiedades.getProperty("app.impresion.cliente", "true"));
+            imprimirTicketCocina = Boolean.parseBoolean(propiedades.getProperty("app.impresion.cocina", "true"));
             ipServidor = propiedades.getProperty("app.servidor.ip", "localhost");
             nombreRestaurante = propiedades.getProperty("app.negocio.nombre", "Mi Restaurante");
-            try{
+            try {
                 int seg = Integer.parseInt(propiedades.getProperty("app.notificacion.segundos", "8"));
                 segundosNotificacion = Math.max(2, Math.min(60, seg));
-            }catch(NumberFormatException e){
+            } catch (NumberFormatException e) {
                 segundosNotificacion = 8;
             }
             qrManual = Boolean.parseBoolean(propiedades.getProperty("app.modulo.qr.manual", "false"));
@@ -51,15 +61,22 @@ public class ConfigurationApp {
             System.err.println("Error al leer configuración local: " + e.getMessage());
         }
     }
+
     public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre) {
-        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotificacion, qrManual);
+        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotificacion, qrManual, imprimirTicketCliente, imprimirTicketCocina);
     }
 
     public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre, int segundosNotif) {
-        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotif, qrManual);
+        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotif, qrManual, imprimirTicketCliente, imprimirTicketCocina);
     }
 
     public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre, int segundosNotif, boolean usarQrManual) {
+        guardarConfiguracionNueva(usarCocina, imprimir, ip, nombre, segundosNotif, usarQrManual, imprimirTicketCliente, imprimirTicketCocina);
+    }
+
+    public static void guardarConfiguracionNueva(boolean usarCocina, boolean imprimir, String ip, String nombre,
+                                                 int segundosNotif, boolean usarQrManual,
+                                                 boolean impCliente, boolean impCocina) {
         File carpeta = new File(RUTA_CARPETA);
         if (!carpeta.exists()) carpeta.mkdirs();
 
@@ -68,6 +85,8 @@ public class ConfigurationApp {
         propiedades.setProperty("app.modo", modoOperacion);
         propiedades.setProperty("app.modulo.cocina", String.valueOf(usarCocina));
         propiedades.setProperty("app.modulo.impresion", String.valueOf(imprimir));
+        propiedades.setProperty("app.impresion.cliente", String.valueOf(impCliente));
+        propiedades.setProperty("app.impresion.cocina", String.valueOf(impCocina));
         propiedades.setProperty("app.servidor.ip", ip);
         propiedades.setProperty("app.negocio.nombre", nombre);
         propiedades.setProperty("app.notificacion.segundos", String.valueOf(segundosSeguros));
@@ -76,9 +95,10 @@ public class ConfigurationApp {
         try (FileOutputStream fos = new FileOutputStream(RUTA_ARCHIVO)) {
             propiedades.store(fos, "Configuración del Punto de Venta Craft POS");
 
-            // Actualizar variables en RAM
             tieneCocina = usarCocina;
             impresionActivada = imprimir;
+            imprimirTicketCliente = impCliente;
+            imprimirTicketCocina = impCocina;
             ipServidor = ip;
             nombreRestaurante = nombre;
             esPrimeraVez = false;
@@ -90,28 +110,17 @@ public class ConfigurationApp {
             System.err.println("Error al guardar configuración: " + e.getMessage());
         }
     }
-    public static int getSegundosNotificacion(){
-        return segundosNotificacion;
-    }
-    public static void setSegundosNotificacion(){
+
+    public static int getSegundosNotificacion() { return segundosNotificacion; }
+    public static void setSegundosNotificacion() {
         ConfigurationApp.segundosNotificacion = Math.max(2, Math.min(60, segundosNotificacion));
     }
 
-    public static String getModoOperacion() {
-        return modoOperacion;
-    }
+    public static String getModoOperacion() { return modoOperacion; }
+    public static void setModoOperacion(String modoOperacion) { ConfigurationApp.modoOperacion = modoOperacion; }
 
-    public static void setModoOperacion(String modoOperacion) {
-        ConfigurationApp.modoOperacion = modoOperacion;
-    }
-
-    public static boolean isImpresionActivada() {
-        return impresionActivada;
-    }
-
-    public static void setImpresionActivada(boolean impresionActivada) {
-        ConfigurationApp.impresionActivada = impresionActivada;
-    }
+    public static boolean isImpresionActivada() { return impresionActivada; }
+    public static void setImpresionActivada(boolean impresionActivada) { ConfigurationApp.impresionActivada = impresionActivada; }
 
     public static Properties getPropiedades() { return propiedades; }
     public static void setPropiedades(Properties propiedades) { ConfigurationApp.propiedades = propiedades; }

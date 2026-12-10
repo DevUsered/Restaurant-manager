@@ -8,6 +8,7 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.*;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.net.URL;
@@ -21,20 +22,24 @@ public class AjustesEmpresaController implements Initializable {
 
     @FXML private CheckBox chkTieneCocina;
     @FXML private CheckBox chkImpresion;
+    @FXML private VBox vboxSubImpresion;
+    @FXML private CheckBox chkImprimirCliente;
+    @FXML private CheckBox chkImprimirCocina;
     @FXML private CheckBox chkQrManual;
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         spnSegundosNotificacion.setValueFactory(
-            new SpinnerValueFactory.IntegerSpinnerValueFactory(2, 60,8)
+            new SpinnerValueFactory.IntegerSpinnerValueFactory(2, 60, 8)
         );
-        spnSegundosNotificacion.focusedProperty().addListener((obs, eraFoco, esFoco) ->{
-            if(!esFoco){
+        spnSegundosNotificacion.focusedProperty().addListener((obs, eraFoco, esFoco) -> {
+            if (!esFoco) {
                 confirmarTextoSpinner();
             }
         });
         cargarDatosDesdeConfigApp();
     }
+
     private int confirmarTextoSpinner() {
         try {
             int valor = Integer.parseInt(spnSegundosNotificacion.getEditor().getText().trim());
@@ -50,41 +55,68 @@ public class AjustesEmpresaController implements Initializable {
         }
     }
 
-
     private void cargarDatosDesdeConfigApp() {
-        ConfigurationApp.cargarConfiguracion(); // Nos aseguramos de tener lo último en RAM
+        ConfigurationApp.cargarConfiguracion();
 
         txtNombreNegocio.setText(ConfigurationApp.getNombreRestaurante());
         txtIpServidor.setText(ConfigurationApp.getIpServidor());
         spnSegundosNotificacion.getValueFactory().setValue(ConfigurationApp.getSegundosNotificacion());
 
-        // Cargamos los estados booleanos
         chkTieneCocina.setSelected(ConfigurationApp.isTieneCocina());
         chkImpresion.setSelected(ConfigurationApp.isImpresionActivada());
+        if (chkImprimirCliente != null) chkImprimirCliente.setSelected(ConfigurationApp.isImprimirTicketCliente());
+        if (chkImprimirCocina != null) chkImprimirCocina.setSelected(ConfigurationApp.isImprimirTicketCocina());
         chkQrManual.setSelected(ConfigurationApp.isQrManual());
-        // Disparamos la actualización visual de textos
+
         actualizarTextosChecks(null);
     }
 
-    // ✨ EVENTO DINÁMICO QUE CAMBIA LOS TEXTOS AL HACER CLIC
     @FXML
     private void actualizarTextosChecks(ActionEvent event) {
-        if (chkTieneCocina.isSelected()) {
-            chkTieneCocina.setText("👨‍🍳 Módulo de Cocina: ACTIVADO");
-        } else {
-            chkTieneCocina.setText("👨‍🍳 Módulo de Cocina: DESACTIVADO");
+        chkTieneCocina.setText(chkTieneCocina.isSelected()
+                ? "👨‍🍳 Módulo de Cocina: ACTIVADO"
+                : "👨‍🍳 Módulo de Cocina: DESACTIVADO");
+
+        // Si el usuario activa la impresión maestra y ambos sub-tickets estaban apagados, reactivamos ambos
+        if (event != null && event.getSource() == chkImpresion && chkImpresion.isSelected()) {
+            if (chkImprimirCliente != null && chkImprimirCocina != null
+                    && !chkImprimirCliente.isSelected() && !chkImprimirCocina.isSelected()) {
+                chkImprimirCliente.setSelected(true);
+                chkImprimirCocina.setSelected(true);
+            }
         }
 
-        if (chkImpresion.isSelected()) {
-            chkImpresion.setText("🖨️ Impresión de Tickets: ACTIVADA");
-        } else {
-            chkImpresion.setText("🖨️ Impresión de Tickets: DESACTIVADA");
+        // Si el usuario desmarca ambos sub-tickets manualmente, apagamos la impresión maestra
+        if (event != null && (event.getSource() == chkImprimirCliente || event.getSource() == chkImprimirCocina)) {
+            if (chkImprimirCliente != null && chkImprimirCocina != null
+                    && !chkImprimirCliente.isSelected() && !chkImprimirCocina.isSelected()) {
+                chkImpresion.setSelected(false);
+            }
         }
-        if (chkQrManual.isSelected()) {
-            chkQrManual.setText("📱 Cobro QR: MANUAL (QR impreso)");
-        } else {
-            chkQrManual.setText("📱 Cobro QR: AUTOMÁTICO (Servidor)");
+
+        boolean impActiva = chkImpresion.isSelected();
+        chkImpresion.setText(impActiva
+                ? "🖨️ Impresión de Tickets: ACTIVADA"
+                : "🖨️ Impresión de Tickets: DESACTIVADA");
+
+        if (vboxSubImpresion != null) {
+            vboxSubImpresion.setDisable(!impActiva);
+            vboxSubImpresion.setOpacity(impActiva ? 1.0 : 0.5);
         }
+        if (chkImprimirCliente != null) {
+            chkImprimirCliente.setText(chkImprimirCliente.isSelected()
+                    ? "🧾 Ticket Cliente: ACTIVADO"
+                    : "🧾 Ticket Cliente: DESACTIVADO");
+        }
+        if (chkImprimirCocina != null) {
+            chkImprimirCocina.setText(chkImprimirCocina.isSelected()
+                    ? "🍳 Ticket Comanda (Cocina): ACTIVADO"
+                    : "🍳 Ticket Comanda (Cocina): DESACTIVADO");
+        }
+
+        chkQrManual.setText(chkQrManual.isSelected()
+                ? "📱 Cobro QR: MANUAL (QR impreso)"
+                : "📱 Cobro QR: AUTOMÁTICO (Servidor)");
     }
 
     @FXML
@@ -101,7 +133,10 @@ public class AjustesEmpresaController implements Initializable {
 
         boolean nuevaCocina = chkTieneCocina.isSelected();
         boolean nuevaImpresion = chkImpresion.isSelected();
+        boolean nuevoImpCliente = chkImprimirCliente != null ? chkImprimirCliente.isSelected() : true;
+        boolean nuevoImpCocina = chkImprimirCocina != null ? chkImprimirCocina.isSelected() : true;
         boolean nuevoQrManual = chkQrManual.isSelected();
+
         StringBuilder cambios = new StringBuilder();
         boolean hayCambios = false;
 
@@ -121,6 +156,14 @@ public class AjustesEmpresaController implements Initializable {
             cambios.append("• Impresión Tickets: ").append(nuevaImpresion ? "Habilitada" : "Deshabilitada").append("\n");
             hayCambios = true;
         }
+        if (nuevoImpCliente != ConfigurationApp.isImprimirTicketCliente()) {
+            cambios.append("• Ticket Cliente: ").append(nuevoImpCliente ? "Activado" : "Desactivado").append("\n");
+            hayCambios = true;
+        }
+        if (nuevoImpCocina != ConfigurationApp.isImprimirTicketCocina()) {
+            cambios.append("• Ticket Comanda (Cocina): ").append(nuevoImpCocina ? "Activado" : "Desactivado").append("\n");
+            hayCambios = true;
+        }
         if (nuevosSegundos != ConfigurationApp.getSegundosNotificacion()) {
             cambios.append("• Duración Notificación: ")
                    .append(ConfigurationApp.getSegundosNotificacion())
@@ -136,14 +179,11 @@ public class AjustesEmpresaController implements Initializable {
             hayCambios = true;
         }
 
-
-        // Si no tocó nada, evitamos guardar innecesariamente
         if (!hayCambios) {
             AlertaPersonalizada.mostrarAlerta("Sin Modificaciones", "No has realizado ningún cambio en la configuración.", Alert.AlertType.INFORMATION);
             return;
         }
 
-        // DIÁLOGO DINÁMICO
         Optional<ButtonType> respuesta = DialogoPersonalizado.mostrarDialogoConfirmacion(
                 "Confirmar Modificaciones",
                 "¿Estás seguro de aplicar los siguientes cambios?",
@@ -151,11 +191,13 @@ public class AjustesEmpresaController implements Initializable {
         );
 
         if (respuesta.isPresent() && respuesta.get() == ButtonType.OK) {
-            ejecutarGuardadoEnNubeYLocal(nuevoNombre, nuevaIp, nuevaCocina, nuevaImpresion, nuevosSegundos, nuevoQrManual);
+            ejecutarGuardadoEnNubeYLocal(nuevoNombre, nuevaIp, nuevaCocina, nuevaImpresion, nuevosSegundos, nuevoQrManual, nuevoImpCliente, nuevoImpCocina);
         }
     }
 
-    private void ejecutarGuardadoEnNubeYLocal(String nuevoNombre, String nuevaIp, boolean nuevaCocina, boolean nuevaImpresion, int nuevosSegundos, boolean nuevoQrManual) {
+    private void ejecutarGuardadoEnNubeYLocal(String nuevoNombre, String nuevaIp, boolean nuevaCocina,
+                                              boolean nuevaImpresion, int nuevosSegundos, boolean nuevoQrManual,
+                                              boolean nuevoImpCliente, boolean nuevoImpCocina) {
 
         if (!nuevaIp.equals(ConfigurationApp.getIpServidor()) && !nuevaIp.equalsIgnoreCase("localhost")) {
             System.out.println("🔄 Verificando nueva IP del servidor: " + nuevaIp);
@@ -169,7 +211,8 @@ public class AjustesEmpresaController implements Initializable {
             }
         }
 
-        ConfigurationApp.guardarConfiguracionNueva(nuevaCocina, nuevaImpresion, nuevaIp, nuevoNombre, nuevosSegundos, nuevoQrManual);
+        ConfigurationApp.guardarConfiguracionNueva(nuevaCocina, nuevaImpresion, nuevaIp, nuevoNombre,
+                nuevosSegundos, nuevoQrManual, nuevoImpCliente, nuevoImpCocina);
 
         App.setNombre(nuevoNombre);
         if (App.attizos != null) {

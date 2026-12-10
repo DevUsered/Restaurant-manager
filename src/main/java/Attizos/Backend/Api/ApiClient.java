@@ -15,7 +15,7 @@ import java.util.*;
 
 public class ApiClient {
     private static String ipServidor = "localhost";
-    private static  String BASE_URL = "http://" + ipServidor + ":8080/api";
+    private static String BASE_URL = "http://" + ipServidor + ":8080/api";
     public static java.util.Map<String, String> credenciales = new java.util.HashMap<>();
     private static final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -24,9 +24,11 @@ public class ApiClient {
             .registerModule(new JavaTimeModule())
             .setTimeZone(TimeZone.getTimeZone("America/La_Paz"))
             .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-    public static String getIpServidor(){
+
+    public static String getIpServidor() {
         return ipServidor;
     }
+
     public static void configurarIpServidor(String nuevaIp) {
         if (nuevaIp != null && !nuevaIp.trim().isEmpty()) {
             ipServidor = nuevaIp.trim();
@@ -34,6 +36,7 @@ public class ApiClient {
             System.out.println("🌐 Apuntando a nuevo servidor: " + BASE_URL);
         }
     }
+
     public static void cargarCredencialesDelServidor() {
         try {
             java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
@@ -51,7 +54,8 @@ public class ApiClient {
             System.err.println("❌ Error al descargar credenciales: " + e.getMessage());
         }
     }
-    public static ArrayList<Empleado> obtenerEmpleadosDelServidor(){
+
+    public static ArrayList<Empleado> obtenerEmpleadosDelServidor() {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/empleados"))
@@ -80,7 +84,7 @@ public class ApiClient {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/empleados"))
-                    .header("Content-Type", "application/json") // Avisamos que enviamos JSON
+                    .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonEmpleado))
                     .build();
 
@@ -98,6 +102,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static boolean actualizarEmpleadoEnServidor(Empleado empleado) {
         try {
             String jsonEmpleado = mapper.writeValueAsString(empleado);
@@ -105,7 +110,7 @@ public class ApiClient {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/empleados"))
                     .header("Content-Type", "application/json")
-                    .PUT(HttpRequest.BodyPublishers.ofString(jsonEmpleado)) // Usamos PUT
+                    .PUT(HttpRequest.BodyPublishers.ofString(jsonEmpleado))
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -126,7 +131,7 @@ public class ApiClient {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/empleados/" + idEmpleado + "/inactivar"))
-                    .PUT(HttpRequest.BodyPublishers.noBody()) // No enviamos JSON, solo la orden en la URL
+                    .PUT(HttpRequest.BodyPublishers.noBody())
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -151,7 +156,6 @@ public class ApiClient {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            // En tu método registrarPagoEnServidor:
             int code = response.statusCode();
             if (code >= 200 && code < 300) {
                 return true;
@@ -164,8 +168,9 @@ public class ApiClient {
             return false;
         }
     }
-    public static ArrayList<Insumo> obtenerInsumoDelServidor(){
-        try{
+
+    public static ArrayList<Insumo> obtenerInsumoDelServidor() {
+        try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/insumos"))
                     .timeout(Duration.ofSeconds(10))
@@ -180,17 +185,20 @@ public class ApiClient {
             } else {
                 System.err.println("Error del servidor Spring Boot: Código " + response.statusCode());
             }
-        }catch(Exception e){
-            System.out.println("Falla de conexión: "+ e.getMessage());
+        } catch (Exception e) {
+            System.out.println("Falla de conexión: " + e.getMessage());
         }
         return null;
     }
+
     public static String obtenerSiguienteCodigoInsumo() {
         try {
             HttpRequest request = HttpRequest.newBuilder().uri(URI.create(BASE_URL + "/insumos/siguiente-codigo")).GET().build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) return response.body();
-        } catch (Exception e) { System.err.println("Error código: " + e.getMessage()); }
+        } catch (Exception e) {
+            System.err.println("Error código: " + e.getMessage());
+        }
         return "INS-001";
     }
 
@@ -203,8 +211,11 @@ public class ApiClient {
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
             return httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode() == 200;
-        } catch (Exception e) { return false; }
+        } catch (Exception e) {
+            return false;
+        }
     }
+
     public static boolean actualizarInsumoEnServidor(Insumo insumo) {
         try {
             String json = mapper.writeValueAsString(insumo);
@@ -225,7 +236,9 @@ public class ApiClient {
         try {
             HttpRequest request = HttpRequest.newBuilder().uri(URI.create(BASE_URL + "/insumos/" + codigo + "/inactivar")).PUT(HttpRequest.BodyPublishers.noBody()).build();
             return httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode() == 200;
-        } catch (Exception e) { return false; }
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean registrarLoteEnServidor(String codigo, double cantidad, double costo, LocalDate vencimiento) {
@@ -233,8 +246,11 @@ public class ApiClient {
             String url = String.format("%s/insumos/%s/lotes?cantidad=%s&costo=%s&vencimiento=%s", BASE_URL, codigo, cantidad, costo, vencimiento.toString());
             HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url)).POST(HttpRequest.BodyPublishers.noBody()).build();
             return httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode() == 200;
-        } catch (Exception e) { return false; }
+        } catch (Exception e) {
+            return false;
+        }
     }
+
     public static boolean descontarStockFEFOEnServidor(String codigo, double cantidad) {
         try {
             String url = String.format("%s/insumos/%s/descontar?cantidad=%s", BASE_URL, codigo, cantidad);
@@ -251,6 +267,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static double darDeBajaLotesVencidosEnServidor(String codigo) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -262,7 +279,6 @@ public class ApiClient {
 
             int code = response.statusCode();
             if (code >= 200 && code < 300) {
-
                 return Double.parseDouble(response.body());
             } else {
                 System.err.println("Error al limpiar lotes vencidos. Código: " + code + ". Razón: " + response.body());
@@ -273,6 +289,7 @@ public class ApiClient {
             return -1;
         }
     }
+
     public static ArrayList<Producto> obtenerProductosDelServidor() {
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -285,8 +302,8 @@ public class ApiClient {
 
             if (response.statusCode() == 200) {
                 return mapper.readValue(
-                    response.body(), 
-                    mapper.getTypeFactory().constructCollectionType(ArrayList.class, Producto.class)
+                        response.body(),
+                        mapper.getTypeFactory().constructCollectionType(ArrayList.class, Producto.class)
                 );
             } else {
                 System.err.println("Error al obtener menú: Código " + response.statusCode());
@@ -305,12 +322,11 @@ public class ApiClient {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
-                    HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() == 200 || response.statusCode() == 201) {
                 Producto productoGuardado = mapper.readValue(response.body(), Producto.class);
                 producto.setId(productoGuardado.getId());
-                
                 return true;
             } else {
                 System.err.println("Error al guardar producto. Código: " + response.statusCode());
@@ -337,22 +353,23 @@ public class ApiClient {
             return false;
         }
     }
-    public static boolean actualizarImagenProductoEnServidor(int idProducto, String urlImagen){
-       try {
-           Map<String, String> body = new HashMap<>();
-           body.put("imagenURL", urlImagen);
-           String json = mapper.writeValueAsString(body);
-           HttpRequest request = HttpRequest.newBuilder()
-                   .uri(URI.create(BASE_URL + "/menu/productos/" + idProducto + "/imagen"))
-                   .header("Content-Type", "application/json")
-                   .PUT(HttpRequest.BodyPublishers.ofString(json))
-                   .build();
-           int code = httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
-           return code >= 200 && code < 300;
-       }catch (Exception e){
-           System.out.println("Erro al actualizar la imagen del producto: "+e.getMessage());
-           return false;
-       }
+
+    public static boolean actualizarImagenProductoEnServidor(int idProducto, String urlImagen) {
+        try {
+            Map<String, String> body = new HashMap<>();
+            body.put("imagenURL", urlImagen);
+            String json = mapper.writeValueAsString(body);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL + "/menu/productos/" + idProducto + "/imagen"))
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            int code = httpClient.send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+            return code >= 200 && code < 300;
+        } catch (Exception e) {
+            System.out.println("Error al actualizar la imagen del producto: " + e.getMessage());
+            return false;
+        }
     }
 
     public static boolean inactivarProductoEnServidor(int idProducto) {
@@ -363,7 +380,7 @@ public class ApiClient {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            
+
             return response.statusCode() == 200 && response.body().trim().equals("true");
         } catch (Exception e) {
             System.err.println("Error al inactivar producto: " + e.getMessage());
@@ -405,6 +422,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static boolean actualizarPromocionServidor(Promocion promocion) {
         try {
             String json = mapper.writeValueAsString(promocion);
@@ -420,6 +438,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static boolean guardarRecetaEnServidor(int idProducto, Receta receta) {
         try {
             String json = mapper.writeValueAsString(receta);
@@ -435,6 +454,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static int verificarCaducidadPromociones() {
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -456,23 +476,56 @@ public class ApiClient {
         }
     }
 
-    //Facturacion
-    public static int[] registrarVenta(String nombreCliente, double total, Map<Producto, Integer> carrito, String estadoFactura, String metodoPago){
+    // Facturación (compatibilidad con llamadas antiguas)
+    public static int[] registrarVenta(String nombreCliente, double total, Map<Producto, Integer> carrito, String estadoFactura, String metodoPago) {
+        List<DetalleFactura> detalles = new ArrayList<>();
+        if (carrito != null) {
+            for (Map.Entry<Producto, Integer> entry : carrito.entrySet()) {
+                detalles.add(new DetalleFactura(entry.getKey(), entry.getValue()));
+            }
+        }
+        return registrarVenta(nombreCliente, total, detalles, estadoFactura, metodoPago);
+    }
+
+    // Facturación con soporte de Extras (compatibilidad sin observaciones)
+    public static int[] registrarVenta(String nombreCliente, double total, List<DetalleFactura> detalles, String estadoFactura, String metodoPago) {
+        return registrarVenta(nombreCliente, total, detalles, estadoFactura, metodoPago, "");
+    }
+
+    // Facturación con soporte de Extras y Nota opcional del pedido
+    public static int[] registrarVenta(String nombreCliente, double total, List<DetalleFactura> detalles, String estadoFactura, String metodoPago, String observaciones) {
         try {
             Map<String, Object> requestBody = new HashMap<>();
             requestBody.put("nombreCliente", nombreCliente);
             requestBody.put("total", total);
             requestBody.put("estado", estadoFactura);
             requestBody.put("metodoPago", metodoPago);
+            requestBody.put("observaciones", observaciones != null ? observaciones.trim() : "");
 
-            java.util.List<java.util.Map<String, Object>> itemsList = new java.util.ArrayList<>();
-            for (java.util.Map.Entry<Producto, Integer> item : carrito.entrySet()) {
-                java.util.Map<String, Object> i = new java.util.HashMap<>();
-                i.put("idProducto", item.getKey().getId());
-                i.put("cantidad", item.getValue());
-                i.put("precio", item.getKey().getPrecio());
-                i.put("tieneReceta", item.getKey().tieneReceta());
-                itemsList.add(i);
+            List<Map<String, Object>> itemsList = new ArrayList<>();
+            if (detalles != null) {
+                for (DetalleFactura df : detalles) {
+                    Map<String, Object> i = new HashMap<>();
+                    i.put("idProducto", df.getProducto().getId());
+                    i.put("cantidad", df.getCantidad());
+                    i.put("precio", df.getProducto().getPrecio());
+                    i.put("tieneReceta", df.getProducto().tieneReceta());
+
+                    if (df.tieneExtras()) {
+                        List<Map<String, Object>> extrasJson = new ArrayList<>();
+                        for (ExtraSeleccionado ex : df.getExtras()) {
+                            Map<String, Object> exMap = new HashMap<>();
+                            exMap.put("codigoInsumo", ex.getCodigoInsumo());
+                            exMap.put("nombreInsumo", ex.getNombreInsumo());
+                            exMap.put("cantidadExtra", ex.getCantidadExtra());
+                            exMap.put("cantidadInsumo", ex.getCantidadInsumo());
+                            exMap.put("precioUnitario", ex.getPrecioUnitario());
+                            extrasJson.add(exMap);
+                        }
+                        i.put("extras", extrasJson);
+                    }
+                    itemsList.add(i);
+                }
             }
             requestBody.put("items", itemsList);
 
@@ -490,7 +543,7 @@ public class ApiClient {
                 Map<String, Integer> respuesta = mapper.readValue(response.body(), new TypeReference<Map<String, Integer>>() {});
                 return new int[]{respuesta.get("numeroFactura"), respuesta.get("numeroTicket")};
             } else {
-                System.err.println("Error al registrar venta en servidor. Código: " + response.statusCode());
+                System.err.println("Error al registrar venta en servidor. Código: " + response.statusCode() + " - " + response.body());
                 return null;
             }
         } catch (Exception e) {
@@ -498,6 +551,7 @@ public class ApiClient {
             return null;
         }
     }
+
     public static boolean anularVenta(int numeroFactura) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -512,12 +566,13 @@ public class ApiClient {
             return false;
         }
     }
-    //Modulo comandas / cocina
+
+    // Módulo comandas / cocina
     public static ArrayList<Pedido> obtenerPedidosPendientes() {
         try {
             long tiempoExacto = System.currentTimeMillis();
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "/cocina/pendientes?t="+tiempoExacto))
+                    .uri(URI.create(BASE_URL + "/cocina/pendientes?t=" + tiempoExacto))
                     .GET()
                     .build();
 
@@ -629,7 +684,7 @@ public class ApiClient {
     public static boolean actualizarEstadoReservaEnServidor(String idReserva, String nuevoEstado) {
         try {
             String url = BASE_URL + "/reservas/" + idReserva + "/estado?estado=" + nuevoEstado.replace(" ", "%20");
-            
+
             java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
                     .uri(java.net.URI.create(url))
                     .PUT(java.net.http.HttpRequest.BodyPublishers.noBody())
@@ -642,6 +697,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static Map<String, Object> obtenerReporteConsolidado(String fechaInicio, String fechaFin) {
         try {
             String url = BASE_URL + "/reportes/consolidado";
@@ -664,6 +720,7 @@ public class ApiClient {
         }
         return null;
     }
+
     public static boolean registrarEgresoEnServidor(String descripcion, double monto) {
         try {
             String url = String.format("%s/reportes/egreso?descripcion=%s&monto=%s",
@@ -680,6 +737,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static Factura obtenerFacturaConDetalles(int numeroFactura) {
         Factura factura = null;
         try {
@@ -694,9 +752,13 @@ public class ApiClient {
                 java.util.Map<String, Object> mapaFac = mapper.readValue(response.body(), new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
 
                 factura = new Factura(numeroFactura, (String) mapaFac.get("nombre_cliente"));
-                factura.setNumeroTicket((Integer) mapaFac.get("numero_ticket"));
+                factura.setNumeroTicket(((Number) mapaFac.get("numero_ticket")).intValue());
                 factura.setTotal(((Number) mapaFac.get("total")).doubleValue());
                 factura.setEstado((String) mapaFac.get("estado"));
+                Object obsObj = mapaFac.get("observaciones");
+                if (obsObj != null) {
+                    factura.setObservaciones(obsObj.toString());
+                }
 
                 try {
                     String fechaStr = mapaFac.get("fecha_hora").toString().replace("T", " ");
@@ -707,11 +769,26 @@ public class ApiClient {
                 if (detalles != null) {
                     for (java.util.Map<String, Object> det : detalles) {
                         Producto p = new Producto();
-                        p.setId((Integer) det.get("id_producto"));
+                        p.setId(((Number) det.get("id_producto")).intValue());
                         p.setNombre((String) det.get("nombre"));
                         p.setPrecio(((Number) det.get("precio")).doubleValue());
 
-                        factura.agregarProducto(p, (Integer) det.get("cantidad"));
+                        List<ExtraSeleccionado> extrasLinea = new ArrayList<>();
+                        List<java.util.Map<String, Object>> extrasRaw = (List<java.util.Map<String, Object>>) det.get("extras");
+                        if (extrasRaw != null) {
+                            for (java.util.Map<String, Object> ex : extrasRaw) {
+                                extrasLinea.add(new ExtraSeleccionado(
+                                        (String) ex.get("codigo_insumo"),
+                                        (String) ex.get("nombre_insumo"),
+                                        ((Number) ex.get("precio_unitario")).doubleValue(),
+                                        ((Number) ex.get("cantidad_insumo")).doubleValue(),
+                                        "",
+                                        ((Number) ex.get("cantidad_extra")).intValue()
+                                ));
+                            }
+                        }
+
+                        factura.agregarProductoConExtras(p, ((Number) det.get("cantidad")).intValue(), extrasLinea);
                     }
                 }
             }
@@ -736,6 +813,7 @@ public class ApiClient {
             return false;
         }
     }
+
     public static boolean registrarAuditoriaEnServidor(String operador, String tipoArea, String nombreItem, String accion, double cantidad, String motivo) {
         try {
             java.util.Map<String, Object> bodyMap = new java.util.HashMap<>();
@@ -750,7 +828,7 @@ public class ApiClient {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/reportes/auditoria"))
-                    .header("Content-Type", "application/json") // Avisamos que va un JSON
+                    .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonAuditoria))
                     .build();
 
@@ -767,11 +845,12 @@ public class ApiClient {
             return false;
         }
     }
+
     public static boolean isServidorDisponible() {
         try {
             java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
                     .uri(java.net.URI.create(BASE_URL + "/empleados"))
-                    .timeout(Duration.ofSeconds(2)) // Si no responde en 2s, asumimos que no hay internet
+                    .timeout(Duration.ofSeconds(2))
                     .GET()
                     .build();
 
@@ -800,14 +879,13 @@ public class ApiClient {
         }
         return null;
     }
+
     public static boolean enviarVentaOfflineAServidor(String jsonVentaOffline) {
         try {
-            // 1. Leemos el JSON offline desde SQLite y lo convertimos a un Mapa
             java.util.Map<String, Object> mapaOffline = mapper.readValue(jsonVentaOffline, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
 
             java.util.Map<String, Object> requestBody = new java.util.HashMap<>();
 
-            // 2. Mapeamos los nombres ("cliente" del offline hacia "nombreCliente" del backend)
             String nombreCli = (String) mapaOffline.getOrDefault("nombreCliente", mapaOffline.get("cliente"));
             requestBody.put("nombreCliente", nombreCli != null ? nombreCli : "Cliente Offline");
 
@@ -820,7 +898,9 @@ public class ApiClient {
             String metodoPago = (String) mapaOffline.getOrDefault("metodoPago", mapaOffline.get("metodo_pago"));
             requestBody.put("metodoPago", metodoPago != null ? metodoPago : "Efectivo");
 
-            // 3. Mapeamos la lista de productos ("detalles" del offline hacia "items" del backend)
+            Object obsOff = mapaOffline.get("observaciones");
+            requestBody.put("observaciones", obsOff != null ? obsOff.toString().trim() : "");
+
             java.util.List<java.util.Map<String, Object>> itemsLista = new java.util.ArrayList<>();
             java.util.List<java.util.Map<String, Object>> detallesGuardados = (java.util.List<java.util.Map<String, Object>>) mapaOffline.getOrDefault("items", mapaOffline.get("detalles"));
 
@@ -848,6 +928,10 @@ public class ApiClient {
                     item.put("precio", det.getOrDefault("precio", precio));
                     item.put("tieneReceta", det.getOrDefault("tieneReceta", receta));
 
+                    if (det.containsKey("extras") && det.get("extras") != null) {
+                        item.put("extras", det.get("extras"));
+                    }
+
                     itemsLista.add(item);
                 }
             }
@@ -855,7 +939,6 @@ public class ApiClient {
 
             String jsonFinalParaServidor = mapper.writeValueAsString(requestBody);
 
-            // 5. Lo enviamos por POST a la ruta oficial /ventas de tu Spring Boot
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/ventas"))
                     .header("Content-Type", "application/json")
@@ -876,9 +959,9 @@ public class ApiClient {
             return false;
         }
     }
+
     private static String codificar(String texto) {
         if (texto == null) return "";
         return java.net.URLEncoder.encode(texto, java.nio.charset.StandardCharsets.UTF_8);
     }
-
 }

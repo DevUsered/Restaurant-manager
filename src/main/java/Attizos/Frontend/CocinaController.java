@@ -19,14 +19,14 @@ import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
+import java.net.DatagramSocket;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.net.DatagramSocket;
-import java.net.Inet4Address;
 
 public class CocinaController {
 
@@ -43,9 +43,9 @@ public class CocinaController {
 
     @FXML
     public void initialize() {
-        if(App.usuarioLogueado != null){
+        if (App.usuarioLogueado != null) {
             String cargo = App.usuarioLogueado.getCargo();
-            if(!cargo.equalsIgnoreCase("Cocinero") && !cargo.equalsIgnoreCase("Chef")){
+            if (!cargo.equalsIgnoreCase("Cocinero") && !cargo.equalsIgnoreCase("Chef")) {
                 btnCerrar.setVisible(false);
                 btnConfirmar.setVisible(false);
             }
@@ -53,7 +53,6 @@ public class CocinaController {
 
         colIdPedido.setCellValueFactory(new PropertyValueFactory<>("numeroTicket"));
         colEstado.setCellValueFactory(new PropertyValueFactory<>("estado"));
-
 
         tablaPedidos.setItems(listaColaPedidos);
 
@@ -68,17 +67,25 @@ public class CocinaController {
                 if (empty || item == null) {
                     setText(null);
                     setStyle("");
+                    setPrefWidth(0);
                 } else {
+                    setWrapText(true);
+                    setPrefWidth(0);
                     setText(item);
-                    setStyle("-fx-font-size: 45px; -fx-font-weight: bold; -fx-text-fill: #111111; -fx-padding: 15px;");
+                    if (item.startsWith("📝 NOTA:")) {
+                        setStyle("-fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: #5D4037; " +
+                                 "-fx-background-color: #FFF8E1; -fx-border-color: #DAA520; -fx-border-width: 0 0 0 6; " +
+                                 "-fx-padding: 14px;");
+                    } else {
+                        setStyle("-fx-font-size: 36px; -fx-font-weight: bold; -fx-text-fill: #111111; -fx-padding: 14px;");
+                    }
                 }
             }
         });
 
         cargarColaDesdeBackend();
 
-        // 🔥 Escuchador del WebSocket en tiempo real
-        WebSocketManager.setAccionCocina(() ->{
+        WebSocketManager.setAccionCocina(() -> {
             System.out.println("🔄 Evento WS recibido en Cocina. Actualizando tabla visual...");
             cargarColaDesdeBackend();
         });
@@ -88,7 +95,6 @@ public class CocinaController {
     private void cargarColaDesdeBackend() {
         new Thread(() -> {
             try {
-                // Pequeña pausa para que la Base de Datos asiente los cambios
                 Thread.sleep(300);
             } catch (InterruptedException e) {
                 e.printStackTrace();
@@ -125,14 +131,12 @@ public class CocinaController {
 
                 int indiceSeleccionado = tablaPedidos.getSelectionModel().getSelectedIndex();
 
-                // 🔥 LÓGICA LIMPIA (Igual a la de Reservas) 🔥
                 listaColaPedidos.clear();
                 if (pedidosFrescos != null) {
                     listaColaPedidos.addAll(pedidosFrescos);
                 }
-                tablaPedidos.refresh(); // Refrescamos directamente sin desconectar
+                tablaPedidos.refresh();
 
-                // Restaurar selección o seleccionar el primero
                 if (!listaColaPedidos.isEmpty()) {
                     if (indiceSeleccionado >= 0 && indiceSeleccionado < listaColaPedidos.size()) {
                         tablaPedidos.getSelectionModel().select(indiceSeleccionado);
@@ -172,7 +176,7 @@ public class CocinaController {
         if (listaColaPedidos.isEmpty()) return;
 
         Pedido pedidoAtendido = tablaPedidos.getSelectionModel().getSelectedItem();
-        if(pedidoAtendido == null){
+        if (pedidoAtendido == null) {
             pedidoAtendido = listaColaPedidos.get(0);
         }
 
@@ -182,11 +186,11 @@ public class CocinaController {
             boolean eliminado = ApiClient.eliminarPedidoDespachado(pedidoAEliminar.getIdPedido());
 
             Platform.runLater(() -> {
-                if(eliminado){
+                if (eliminado) {
                     cargarColaDesdeBackend();
                     listaDetallesCocina.getItems().clear();
                     lblPedidoActual.setText("Seleccione un pedido...");
-                }else{
+                } else {
                     mostrarAlerta("Error", "No se pudo despachar el pedido en la Base de Datos.");
                 }
             });
@@ -225,7 +229,7 @@ public class CocinaController {
         }).start();
     }
 
-    private void actualizarDespuesDeCancelar(){
+    private void actualizarDespuesDeCancelar() {
         App.attizos.getInventario().getInventarioInsumos().clear();
         App.attizos.getInventario().getInventarioInsumos().putAll(ConexionSQLite.obtenerInventarioLocal());
 
@@ -240,7 +244,7 @@ public class CocinaController {
 
     @FXML
     void cerrarVentana(ActionEvent event) {
-        try{
+        try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/Login.fxml"));
             Parent root = loader.load();
             Stage stage = new Stage();
@@ -252,14 +256,15 @@ public class CocinaController {
 
             Stage vAc = (Stage) ((Node) event.getSource()).getScene().getWindow();
             vAc.close();
-        }catch (Exception e){
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
     private void mostrarAlerta(String titulo, String mensaje) {
-        AlertaPersonalizada.mostrarAlerta(titulo,mensaje,Alert.AlertType.WARNING);
+        AlertaPersonalizada.mostrarAlerta(titulo, mensaje, Alert.AlertType.WARNING);
     }
+
     private void mostrarExito(String titulo, String mensaje) {
         AlertaPersonalizada.mostrarAlerta(titulo, mensaje, Alert.AlertType.INFORMATION);
     }

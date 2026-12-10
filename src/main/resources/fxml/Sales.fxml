@@ -13,22 +13,19 @@
 
 <AnchorPane style="-fx-background-color: transparent;" stylesheets="@../css/style.css" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="Attizos.Frontend.VentasController">
     <children>
-        <!-- Encabezado Subido AL MÁXIMO y Título MÁS GRANDE -->
         <HBox alignment="CENTER" prefHeight="55.0" AnchorPane.leftAnchor="14.0" AnchorPane.rightAnchor="376.0" AnchorPane.topAnchor="0.0">
             <children>
-                <Region HBox.hgrow="ALWAYS" /> <!-- Espaciador izquierdo -->
+                <Region HBox.hgrow="ALWAYS" />
                 <Label text="✨ Nuestro Menú" style="-fx-text-fill: linear-gradient(to right, #ff416c, #ff4b2b); -fx-font-weight: 900; -fx-effect: dropshadow(gaussian, rgba(255,65,108,0.3), 5, 0, 0, 2);">
                     <font>
-                        <!-- Aumentado a tamaño 40.0 -->
                         <Font name="System Bold" size="50.0" />
                     </font>
                 </Label>
-                <Region HBox.hgrow="ALWAYS" /> <!-- Espaciador derecho -->
+                <Region HBox.hgrow="ALWAYS" />
                 <TextField fx:id="tfBuscar" prefHeight="40.0" prefWidth="250.0" promptText="🔍 Buscar en el menú..." style="-fx-background-color: #FFFFFF; -fx-text-fill: #111111; -fx-prompt-text-fill: #999999; -fx-background-radius: 20; -fx-padding: 8 15; -fx-border-color: #DDDDDD; -fx-border-radius: 20; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.05), 5, 0, 0, 2);" />
             </children>
         </HBox>
 
-        <!-- Elementos subidos para acompañar al título -->
         <Label layoutX="14.0" layoutY="60.0" styleClass="section-title" text="Categorías" AnchorPane.leftAnchor="14.0" AnchorPane.topAnchor="60.0" />
 
         <ScrollPane fx:id="sPCategoria" fitToHeight="true" fitToWidth="true" hbarPolicy="AS_NEEDED" layoutX="14.0" layoutY="90.0" prefHeight="65.0" style="-fx-background: transparent; -fx-background-color: transparent;" vbarPolicy="NEVER" AnchorPane.leftAnchor="14.0" AnchorPane.rightAnchor="376.0" AnchorPane.topAnchor="90.0">
@@ -43,18 +40,19 @@
             </content>
         </ScrollPane>
 
-        <!-- El panel del Carrito se mantiene igual -->
         <AnchorPane fx:id="aPCarrito" prefWidth="330.0" style="-fx-background-color: #FFFFFF; -fx-background-radius: 15; -fx-border-color: rgba(218, 165, 32, 0.4); -fx-border-width: 1.5; -fx-border-radius: 15; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 20, 0, 0, 5);" AnchorPane.bottomAnchor="20.0" AnchorPane.rightAnchor="20.0" AnchorPane.topAnchor="20.0">
             <children>
-                <Label text="Orden Actual" textFill="#111111" AnchorPane.leftAnchor="20.0" AnchorPane.topAnchor="20.0">
+                <Label text="Orden Actual" textFill="#111111" AnchorPane.leftAnchor="20.0" AnchorPane.topAnchor="16.0">
                     <font>
                         <Font name="System Bold" size="18.0" />
                     </font>
                 </Label>
 
-                <TextField fx:id="tfNombreCli" prefHeight="35.0" promptText="Nombre del cliente..." style="-fx-background-color: #F5F5F5; -fx-text-fill: #111111; -fx-prompt-text-fill: #999999; -fx-background-radius: 10; -fx-padding: 8 15; -fx-border-color: #DDDDDD; -fx-border-radius: 10;" AnchorPane.leftAnchor="20.0" AnchorPane.rightAnchor="20.0" AnchorPane.topAnchor="55.0" />
+                <TextField fx:id="tfNombreCli" prefHeight="34.0" promptText="Nombre del cliente..." style="-fx-background-color: #F5F5F5; -fx-text-fill: #111111; -fx-prompt-text-fill: #999999; -fx-background-radius: 10; -fx-padding: 6 14; -fx-border-color: #DDDDDD; -fx-border-radius: 10;" AnchorPane.leftAnchor="20.0" AnchorPane.rightAnchor="20.0" AnchorPane.topAnchor="50.0" />
 
-                <ScrollPane fitToWidth="true" hbarPolicy="NEVER" style="-fx-background: transparent; -fx-background-color: transparent;" AnchorPane.bottomAnchor="160.0" AnchorPane.leftAnchor="15.0" AnchorPane.rightAnchor="15.0" AnchorPane.topAnchor="100.0">
+                <TextField fx:id="tfObservaciones" prefHeight="32.0" promptText="📝 Nota opcional (ej: grande sin azúcar)..." style="-fx-background-color: #FFFDF7; -fx-text-fill: #111111; -fx-prompt-text-fill: #999999; -fx-background-radius: 10; -fx-padding: 5 14; -fx-border-color: #E6D5A7; -fx-border-radius: 10; -fx-font-size: 12px;" AnchorPane.leftAnchor="20.0" AnchorPane.rightAnchor="20.0" AnchorPane.topAnchor="90.0" />
+
+                <ScrollPane fitToWidth="true" hbarPolicy="NEVER" style="-fx-background: transparent; -fx-background-color: transparent;" AnchorPane.bottomAnchor="160.0" AnchorPane.leftAnchor="15.0" AnchorPane.rightAnchor="15.0" AnchorPane.topAnchor="130.0">
                     <content>
                         <VBox fx:id="vBoxCarrito" spacing="10.0" style="-fx-background-color: transparent;" />
                     </content>

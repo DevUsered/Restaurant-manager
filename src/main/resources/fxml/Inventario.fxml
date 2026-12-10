@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.DatePicker?>
 <?import javafx.scene.control.Label?>
@@ -70,6 +71,7 @@
                                         <Button fx:id="btnFiltroStockBajo" onAction="#filtrarStockBajo" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;" text="📉 Stock Bajo" />
                                         <Button fx:id="btnFiltroAgotados" onAction="#filtrarAgotados" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;" text="🚫 Agotados" />
                                         <Button fx:id="btnFiltroCaducidad" onAction="#filtrarCaducidad" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;" text="⏳ Caducidad" />
+                                        <Button fx:id="btnFiltroExtras" onAction="#filtrarExtras" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-weight: bold; -fx-background-radius: 15; -fx-padding: 4 12; -fx-cursor: hand;" text="✨ Extras" />
                                     </children>
                                 </HBox>
 
@@ -86,6 +88,7 @@
                                                         <TableColumn fx:id="colStock" prefWidth="80.0" text="STOCK" />
                                                         <TableColumn fx:id="colUnidad" prefWidth="70.0" text="UNID" />
                                                         <TableColumn fx:id="colVencimiento" prefWidth="120.0" text="CADUCIDAD" />
+                                                        <TableColumn fx:id="colExtra" prefWidth="105.0" text="EXTRA" />
                                                     </columns>
                                                 </TableView>
 
@@ -126,10 +129,19 @@
                                                         <TextField fx:id="txtCantidad" promptText="0.00" style="-fx-background-color: #F5F5F5; -fx-text-fill: #111111; -fx-border-color: #DDDDDD; -fx-border-radius: 5;" />
                                                     </children>
                                                 </VBox>
-                                                <VBox spacing="5.0">
+                                                <VBox fx:id="vboxCaducidadLote" spacing="6.0">
                                                     <children>
                                                         <Label text="Nueva Caducidad:" textFill="#555555" />
                                                         <DatePicker fx:id="dpFechaVencimiento" maxWidth="Infinity" promptText="Seleccionar fecha..." style="-fx-base: #FFFFFF; -fx-background-color: #F5F5F5; -fx-border-color: #DDDDDD; -fx-border-radius: 5;" />
+                                                        <CheckBox fx:id="chkLoteNoCaduca" mnemonicParsing="false" text="♻️ No caduca (sin fecha)" style="-fx-font-size: 12px;" />
+                                                        <HBox fx:id="hboxFechasRapidasLote" spacing="5.0">
+                                                            <children>
+                                                                <Button onAction="#loteMas15Dias" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 3 7; -fx-cursor: hand;" text="+15d" />
+                                                                <Button onAction="#loteMas1Mes" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 3 7; -fx-cursor: hand;" text="+1m" />
+                                                                <Button onAction="#loteMas3Meses" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 3 7; -fx-cursor: hand;" text="+3m" />
+                                                                <Button onAction="#loteMas6Meses" style="-fx-background-color: #EFEFEF; -fx-text-fill: #333333; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 3 7; -fx-cursor: hand;" text="+6m" />
+                                                            </children>
+                                                        </HBox>
                                                     </children>
                                                 </VBox>
 

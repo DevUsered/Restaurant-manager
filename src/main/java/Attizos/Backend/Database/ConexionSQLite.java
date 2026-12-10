@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
 
 public class ConexionSQLite {
     private static String urlSQLite;
@@ -44,10 +43,23 @@ public class ConexionSQLite {
             throw new SQLException("Driver de SQLite no encontrado", e);
         }
         Connection conn = DriverManager.getConnection(urlSQLite);
-        try(Statement st = conn.createStatement()){
+        try (Statement st = conn.createStatement()) {
             st.execute("PRAGMA busy_timeout = 5000;");
         }
         return conn;
+    }
+
+    private static void asegurarColumna(Statement stmt, String tabla, String columna, String definicion) {
+        try (ResultSet rs = stmt.executeQuery("PRAGMA table_info(" + tabla + ")")) {
+            while (rs.next()) {
+                if (columna.equalsIgnoreCase(rs.getString("name"))) {
+                    return;
+                }
+            }
+            stmt.execute("ALTER TABLE " + tabla + " ADD COLUMN " + columna + " " + definicion);
+        } catch (SQLException e) {
+            System.err.println("⚠️ Error verificando columna " + columna + " en " + tabla + ": " + e.getMessage());
+        }
     }
 
     public static void inicializarTablasLocales() {
@@ -69,8 +81,11 @@ public class ConexionSQLite {
                 + "unidad_medida TEXT, "
                 + "stock_minimo REAL DEFAULT 0, "
                 + "stock_maximo REAL DEFAULT 0, "
-                + "stock_actual REAL DEFAULT 0,"
+                + "stock_actual REAL DEFAULT 0, "
                 + "fecha_vencimiento TEXT, "
+                + "es_extra INTEGER DEFAULT 0, "
+                + "precio_extra REAL DEFAULT 0, "
+                + "cantidad_extra REAL DEFAULT 0, "
                 + "estado TEXT DEFAULT 'Activo'"
                 + ");";
         String sqlProductos = "CREATE TABLE IF NOT EXISTS productos ("
@@ -125,6 +140,9 @@ public class ConexionSQLite {
             stmt.execute(sqlProductos);
             stmt.execute(sqlDetalleCombo);
             stmt.execute(sqlInsumos);
+            asegurarColumna(stmt, "insumos_catalogo", "es_extra", "INTEGER DEFAULT 0");
+            asegurarColumna(stmt, "insumos_catalogo", "precio_extra", "REAL DEFAULT 0");
+            asegurarColumna(stmt, "insumos_catalogo", "cantidad_extra", "REAL DEFAULT 0");
             stmt.execute(sqlVentasPendientes);
             stmt.execute(sqlAuditoria);
             stmt.execute(sqlSecuencia);
@@ -132,11 +150,12 @@ public class ConexionSQLite {
             stmt.execute("INSERT OR IGNORE INTO secuencia_tickets (id, fecha, ultimo_numero) VALUES (1, '2000-01-01', 0);");
             stmt.execute("PRAGMA journal_mode = WAL;");
 
-            System.out.println("Caché SQLite inicializada correctamente. ");
+            System.out.println("Caché SQLite inicializada correctamente.");
         } catch (SQLException e) {
             System.out.println("Error al inicializar tablas locales: " + e.getMessage());
         }
     }
+
     public static void actualizarCacheCompleta() {
         System.out.println("Actualizando caché local completa...");
         int promosCaducadas = ApiClient.verificarCaducidadPromociones();
@@ -168,7 +187,7 @@ public class ConexionSQLite {
                 connSQL.setAutoCommit(false);
 
                 try (Statement stmtLimpiar = connSQL.createStatement();
-                    PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite)) {
+                     PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite)) {
 
                     stmtLimpiar.executeUpdate(sqlLimpiarSQLite);
                     int contador = 0;
@@ -216,14 +235,14 @@ public class ConexionSQLite {
 
             String sqlLimpiarSQLite = "DELETE FROM insumos_catalogo";
             String sqlInsertarSQLite = "INSERT INTO insumos_catalogo " +
-                    "(codigo, nombre, categoria, unidad_medida, stock_minimo, stock_maximo, stock_actual, fecha_vencimiento, estado) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    "(codigo, nombre, categoria, unidad_medida, stock_minimo, stock_maximo, stock_actual, fecha_vencimiento, es_extra, precio_extra, cantidad_extra, estado) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
             try (Connection connSQL = getConexion()) {
                 connSQL.setAutoCommit(false);
 
                 try (Statement stmtLimpiar = connSQL.createStatement();
-                    PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite)) {
+                     PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite)) {
 
                     stmtLimpiar.executeUpdate(sqlLimpiarSQLite);
                     int contador = 0;
@@ -237,7 +256,10 @@ public class ConexionSQLite {
                         stmtInsertar.setDouble(6, ins.getStockMaximo());
                         stmtInsertar.setDouble(7, ins.getStockActual());
                         stmtInsertar.setString(8, ins.getFechaVencimiento() != null ? ins.getFechaVencimiento().toString() : null);
-                        stmtInsertar.setString(9, ins.getEstado());
+                        stmtInsertar.setInt(9, ins.isEsExtra() ? 1 : 0);
+                        stmtInsertar.setDouble(10, ins.getPrecioExtra());
+                        stmtInsertar.setDouble(11, ins.getCantidadExtra());
+                        stmtInsertar.setString(12, ins.getEstado());
                         stmtInsertar.executeUpdate();
                         contador++;
                     }
@@ -258,7 +280,7 @@ public class ConexionSQLite {
         }
     }
 
-   public static void sincronizarProductos() {
+    public static void sincronizarProductos() {
         synchronized (LOCK_SYNC) {
             System.out.println("Sincronizando productos...");
             ArrayList<Producto> productosDelServidor = ApiClient.obtenerProductosDelServidor();
@@ -267,7 +289,6 @@ public class ConexionSQLite {
                 return;
             }
 
-            // Solo limpia productos normales; NO toca las promociones
             String sqlLimpiarSQLite = "DELETE FROM productos WHERE COALESCE(categoria, '') != 'Promocion'";
             String sqlLimpiarRecetas = "DELETE FROM recetas_local";
 
@@ -277,11 +298,11 @@ public class ConexionSQLite {
             String sqlInsertarReceta = "INSERT INTO recetas_local (id_producto, codigo_insumo, cantidad) VALUES (?, ?, ?)";
 
             try (Connection connSQL = getConexion()) {
-                connSQL.setAutoCommit(false); // Inicia transacción atómica
+                connSQL.setAutoCommit(false);
 
                 try (Statement stmtLimpiar = connSQL.createStatement();
-                    PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite);
-                    PreparedStatement stmtReceta = connSQL.prepareStatement(sqlInsertarReceta)) {
+                     PreparedStatement stmtInsertar = connSQL.prepareStatement(sqlInsertarSQLite);
+                     PreparedStatement stmtReceta = connSQL.prepareStatement(sqlInsertarReceta)) {
 
                     stmtLimpiar.executeUpdate(sqlLimpiarSQLite);
                     stmtLimpiar.executeUpdate(sqlLimpiarRecetas);
@@ -327,11 +348,11 @@ public class ConexionSQLite {
                         contador++;
                     }
 
-                    connSQL.commit(); // Recién aquí se hacen visibles los cambios de golpe
+                    connSQL.commit();
                     System.out.println("✅ Productos sincronizados de forma atómica: " + contador);
                 } catch (Exception e) {
                     try {
-                        connSQL.rollback(); // Si algo falló a la mitad, restaura la caché anterior
+                        connSQL.rollback();
                     } catch (SQLException rollbackEx) {
                         System.err.println("❌ Error en rollback de productos: " + rollbackEx.getMessage());
                     }
@@ -342,6 +363,7 @@ public class ConexionSQLite {
             }
         }
     }
+
     public static void sincronizarDetallesCombo() {
         synchronized (LOCK_SYNC) {
             System.out.println("Sincronizando promociones y combos...");
@@ -365,8 +387,8 @@ public class ConexionSQLite {
                 connSQL.setAutoCommit(false);
 
                 try (Statement stmtLimpiar = connSQL.createStatement();
-                    PreparedStatement stmtPromo = connSQL.prepareStatement(sqlInsertarPromo);
-                    PreparedStatement stmtDetalle = connSQL.prepareStatement(sqlInsertarDetalle)) {
+                     PreparedStatement stmtPromo = connSQL.prepareStatement(sqlInsertarPromo);
+                     PreparedStatement stmtDetalle = connSQL.prepareStatement(sqlInsertarDetalle)) {
 
                     stmtLimpiar.executeUpdate(sqlLimpiarDetalle);
                     stmtLimpiar.executeUpdate(sqlLimpiarPromos);
@@ -443,6 +465,7 @@ public class ConexionSQLite {
             }
         }
     }
+
     public static ArrayList<Empleado> obtenerEmpleadosLocal() {
         ArrayList<Empleado> lista = new ArrayList<>();
         String sql = "SELECT id_empleado, nombre, cargo, sueldo, username, estado, fecha_ultimo_pago, fecha_contrato FROM empleados WHERE estado = 'Activo'";
@@ -453,7 +476,7 @@ public class ConexionSQLite {
 
             while (rs.next()) {
                 Empleado emp = new Empleado();
-                emp.setIdEmpleado(rs.getString("id_empleado")); // CORREGIDO: Nombre correcto del método
+                emp.setIdEmpleado(rs.getString("id_empleado"));
                 emp.setNombre(rs.getString("nombre"));
                 emp.setCargo(rs.getString("cargo"));
                 emp.setSueldo(rs.getDouble("sueldo"));
@@ -482,7 +505,10 @@ public class ConexionSQLite {
 
     public static HashMap<String, Insumo> obtenerInventarioLocal() {
         HashMap<String, Insumo> inventario = new HashMap<>();
-        String sql = "SELECT codigo, nombre, categoria, unidad_medida, stock_minimo, stock_maximo, stock_actual, fecha_vencimiento, estado FROM insumos_catalogo WHERE estado = 'Activo'";
+        String sql = "SELECT codigo, nombre, categoria, unidad_medida, stock_minimo, stock_maximo, stock_actual, " +
+                     "fecha_vencimiento, COALESCE(es_extra, 0) AS es_extra, COALESCE(precio_extra, 0) AS precio_extra, " +
+                     "COALESCE(cantidad_extra, 0) AS cantidad_extra, estado " +
+                     "FROM insumos_catalogo WHERE estado = 'Activo'";
 
         try (Connection conn = getConexion();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -509,6 +535,10 @@ public class ConexionSQLite {
                 }
 
                 Insumo i = new Insumo(codigo, nombre, categoria, unidad, actual, min, max, fechaVencimientoReal);
+                i.setEsExtra(rs.getInt("es_extra") == 1);
+                i.setPrecioExtra(rs.getDouble("precio_extra"));
+                i.setCantidadExtra(rs.getDouble("cantidad_extra"));
+                i.setEstado(rs.getString("estado"));
                 inventario.put(codigo, i);
             }
         } catch (SQLException e) {
@@ -518,66 +548,66 @@ public class ConexionSQLite {
     }
 
     public static ArrayList<Producto> obtenerMenuLocal() {
-    ArrayList<Producto> menu = new ArrayList<>();
-    String sql = "SELECT id_producto, nombre, precio, categoria, stock_directo, tiene_receta, imagen_base64, atributos_extra, estado " +
-            "FROM productos WHERE estado = 'Activo' AND categoria != 'Promocion' ORDER BY id_producto";
-    String sqlReceta = "SELECT codigo_insumo, cantidad FROM recetas_local WHERE id_producto = ?";
+        ArrayList<Producto> menu = new ArrayList<>();
+        String sql = "SELECT id_producto, nombre, precio, categoria, stock_directo, tiene_receta, imagen_base64, atributos_extra, estado " +
+                "FROM productos WHERE estado = 'Activo' AND categoria != 'Promocion' ORDER BY id_producto";
+        String sqlReceta = "SELECT codigo_insumo, cantidad FROM recetas_local WHERE id_producto = ?";
 
-    try (Connection conn = getConexion();
-         PreparedStatement ps = conn.prepareStatement(sql);
-         ResultSet rs = ps.executeQuery()) {
+        try (Connection conn = getConexion();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
 
-        while (rs.next()) {
-            int id = rs.getInt("id_producto");
-            String nombre = rs.getString("nombre");
-            double precio = rs.getDouble("precio");
-            String categoria = rs.getString("categoria");
-            int stockDirecto = rs.getInt("stock_directo");
-            boolean tieneReceta = rs.getInt("tiene_receta") == 1;
-            String imagenBase64 = rs.getString("imagen_base64");
-            String jsonStr = rs.getString("atributos_extra");
+            while (rs.next()) {
+                int id = rs.getInt("id_producto");
+                String nombre = rs.getString("nombre");
+                double precio = rs.getDouble("precio");
+                String categoria = rs.getString("categoria");
+                int stockDirecto = rs.getInt("stock_directo");
+                boolean tieneReceta = rs.getInt("tiene_receta") == 1;
+                String imagenBase64 = rs.getString("imagen_base64");
+                String jsonStr = rs.getString("atributos_extra");
 
-            if (imagenBase64 == null || imagenBase64.trim().isEmpty()) {
-                imagenBase64 = "default.png";
-            }
+                if (imagenBase64 == null || imagenBase64.trim().isEmpty()) {
+                    imagenBase64 = "default.png";
+                }
 
-            Producto nuevoProducto = new Producto(id, nombre, precio, categoria, stockDirecto, imagenBase64, rs.getString("estado"));
-            nuevoProducto.setTieneReceta(tieneReceta);
+                Producto nuevoProducto = new Producto(id, nombre, precio, categoria, stockDirecto, imagenBase64, rs.getString("estado"));
+                nuevoProducto.setTieneReceta(tieneReceta);
 
-            if (tieneReceta) {
-                Receta receta = new Receta();
-                try (PreparedStatement psReceta = conn.prepareStatement(sqlReceta)) {
-                    psReceta.setInt(1, id);
-                    try (ResultSet rsReceta = psReceta.executeQuery()) {
-                        while (rsReceta.next()) {
-                            receta.agregarIngrediente(rsReceta.getString("codigo_insumo"), rsReceta.getDouble("cantidad"));
+                if (tieneReceta) {
+                    Receta receta = new Receta();
+                    try (PreparedStatement psReceta = conn.prepareStatement(sqlReceta)) {
+                        psReceta.setInt(1, id);
+                        try (ResultSet rsReceta = psReceta.executeQuery()) {
+                            while (rsReceta.next()) {
+                                receta.agregarIngrediente(rsReceta.getString("codigo_insumo"), rsReceta.getDouble("cantidad"));
+                            }
                         }
                     }
+                    nuevoProducto.setReceta(receta);
                 }
-                nuevoProducto.setReceta(receta);
-            }
 
-            if (jsonStr != null && !jsonStr.trim().isEmpty()) {
-                try {
-                    Map<String, String> attrs = mapper.readValue(
-                            jsonStr,
-                            mapper.getTypeFactory().constructMapType(HashMap.class, String.class, String.class)
-                    );
-                    if (attrs != null) {
-                        attrs.forEach(nuevoProducto::agregarAtributo);
+                if (jsonStr != null && !jsonStr.trim().isEmpty()) {
+                    try {
+                        Map<String, String> attrs = mapper.readValue(
+                                jsonStr,
+                                mapper.getTypeFactory().constructMapType(HashMap.class, String.class, String.class)
+                        );
+                        if (attrs != null) {
+                            attrs.forEach(nuevoProducto::agregarAtributo);
+                        }
+                    } catch (Exception e) {
+                        System.err.println("⚠️ No se pudieron leer atributos_extra de producto " + id + ": " + e.getMessage());
                     }
-                } catch (Exception e) {
-                    System.err.println("⚠️ No se pudieron leer atributos_extra de producto " + id + ": " + e.getMessage());
                 }
-            }
 
-            menu.add(nuevoProducto);
+                menu.add(nuevoProducto);
+            }
+        } catch (SQLException e) {
+            System.err.println("❌ Error al leer el menú local: " + e.getMessage());
         }
-    } catch (SQLException e) {
-        System.err.println("❌ Error al leer el menú local: " + e.getMessage());
+        return menu;
     }
-    return menu;
-}
 
     public static Empleado autenticarUsuarioLocal(String username, String passwordHash) {
         String sql = "SELECT id_empleado, nombre, cargo, sueldo, username, estado FROM empleados WHERE username = ? AND password_hash = ? AND estado = 'Activo'";
@@ -605,6 +635,7 @@ public class ConexionSQLite {
         }
         return null;
     }
+
     public static boolean guardarAuditoriaOffline(String operador, String tipoArea, String nombreItem, String accion, double cantidad, String motivo) {
         String sql = "INSERT INTO auditoria_pendiente (operador, tipo_area, nombre_item, accion, cantidad, motivo) VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = getConexion();
@@ -622,6 +653,7 @@ public class ConexionSQLite {
             return false;
         }
     }
+
     public static void subirAuditoriaPendiente() {
         String sqlLeer = "SELECT id_local, operador, tipo_area, nombre_item, accion, cantidad, motivo FROM auditoria_pendiente WHERE estado = 'pendiente'";
         String sqlActualizar = "UPDATE auditoria_pendiente SET estado = 'sincronizado' WHERE id_local = ?";
@@ -654,6 +686,7 @@ public class ConexionSQLite {
             System.err.println("❌ Error al sincronizar auditoría: " + e.getMessage());
         }
     }
+
     public static boolean guardarVentaOffline(String jsonVenta) {
         String sql = "INSERT INTO ventas_pendientes (json_venta, fecha_hora) VALUES (?, ?)";
         try (Connection conn = getConexion();
@@ -708,6 +741,7 @@ public class ConexionSQLite {
         }
         return siguiente;
     }
+
     public static ArrayList<Promocion> obtenerPromocionesLocal(ArrayList<Producto> menu) {
         ArrayList<Promocion> listaPromo = new ArrayList<>();
         String sqlPromo = "SELECT id_producto, nombre, precio, imagen_base64, fecha_inicio, fecha_fin, atributos_extra FROM productos WHERE categoria = 'Promocion' AND estado = 'Activo'";
@@ -726,7 +760,6 @@ public class ConexionSQLite {
                 String fInicioStr = rsPromo.getString("fecha_inicio");
                 String fFinStr = rsPromo.getString("fecha_fin");
 
-                // Verificación segura por si la base de datos devuelve "null" en texto
                 LocalDate fInicio = (fInicioStr != null && !fInicioStr.trim().isEmpty() && !fInicioStr.equals("null")) ? LocalDate.parse(fInicioStr) : null;
                 LocalDate fFin = (fFinStr != null && !fFinStr.trim().isEmpty() && !fFinStr.equals("null")) ? LocalDate.parse(fFinStr) : null;
 
@@ -734,17 +767,16 @@ public class ConexionSQLite {
 
                 String atributosExtra = rsPromo.getString("atributos_extra");
                 promo.setDiasValidos("Todos");
-                if(atributosExtra != null && atributosExtra.contains("diasValidos")){
-                    try{
+                if (atributosExtra != null && atributosExtra.contains("diasValidos")) {
+                    try {
                         String[] partes = atributosExtra.split("\"diasValidos\"\\s*:\\s*\"");
-                        if(partes.length > 1){
+                        if (partes.length > 1) {
                             String dias = partes[1].split("\"")[0];
                             promo.setDiasValidos(dias);
                         }
-                    }catch (Exception e){}
+                    } catch (Exception e) {}
                 }
 
-                // Buscar qué lleva por dentro este combo
                 try (PreparedStatement psDetalle = conn.prepareStatement(sqlDetalle)) {
                     psDetalle.setInt(1, id);
                     try (ResultSet rsDetalle = psDetalle.executeQuery()) {
@@ -752,10 +784,9 @@ public class ConexionSQLite {
                             int idProductoReal = rsDetalle.getInt("id_producto");
                             int cantidad = rsDetalle.getInt("cantidad");
 
-                            // Buscar producto físico dentro del menú que ya cargamos en RAM
                             Producto productoFisico = null;
-                            for(Producto p : menu){
-                                if(p.getId() == idProductoReal){
+                            for (Producto p : menu) {
+                                if (p.getId() == idProductoReal) {
                                     productoFisico = p;
                                     break;
                                 }
@@ -773,18 +804,19 @@ public class ConexionSQLite {
         }
         return listaPromo;
     }
-    public static void actualizarImagenProductoLocal(int idProucto, String nuevaRutaImagen){
+
+    public static void actualizarImagenProductoLocal(int idProucto, String nuevaRutaImagen) {
         String sql = "UPDATE productos SET imagen_base64 = ? WHERE id_producto = ?";
-        try(Connection conn = getConexion();
-            PreparedStatement ps = conn.prepareStatement(sql)
-        ){
+        try (Connection conn = getConexion();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, nuevaRutaImagen);
             ps.setString(2, String.valueOf(idProucto));
             ps.executeUpdate();
-        }catch (SQLException e){
+        } catch (SQLException e) {
             System.out.println("Error al actualizar imagen de producto: " + e.getMessage());
         }
     }
+
     private static String descargarImagenSiEsUrl(String urlImagen, int idProducto) {
         if (urlImagen == null || !urlImagen.startsWith("http")) return urlImagen;
         String extension = urlImagen.contains(".png") ? ".png" : ".jpg";
@@ -802,13 +834,13 @@ public class ConexionSQLite {
             return urlImagen;
         }
     }
+
     private static String asegurarImagenLocal(String imagenUrlOrPath, int idProducto) {
         if (imagenUrlOrPath == null || imagenUrlOrPath.equals("default.png"))
             return "default.png";
         if (!imagenUrlOrPath.startsWith("http"))
-            return imagenUrlOrPath; // ya es ruta local
+            return imagenUrlOrPath;
 
-        // Es URL, descargar
         String ext = imagenUrlOrPath.contains(".png") ? ".png" : ".jpg";
         String nombre = "producto_" + idProducto + ext;
         File destino = new File(UtilidadesImagen.DIRECTORIO_IMAGENES, nombre);
@@ -825,6 +857,7 @@ public class ConexionSQLite {
             return "default.png";
         }
     }
+
     public static void subirVentasPendientes() {
         String sqlLeer = "SELECT id_local, json_venta FROM ventas_pendientes WHERE estado = 'pendiente'";
         String sqlActualizar = "UPDATE ventas_pendientes SET estado = 'sincronizado' WHERE id_local = ?";
@@ -838,7 +871,6 @@ public class ConexionSQLite {
                 int idLocal = rs.getInt("id_local");
                 String jsonVenta = rs.getString("json_venta");
 
-                // Enviamos el JSON guardado directamente al servidor Spring Boot
                 boolean exito = ApiClient.enviarVentaOfflineAServidor(jsonVenta);
 
                 if (exito) {
