@@ -60,9 +60,7 @@
                                 <Label text="PREPARAR LO SIGUIENTE:" textFill="#555555">
                                     <font><Font name="System Bold" size="18.0" /></font>
                                 </Label>
-
-                                <ListView fx:id="listaDetallesCocina" styleClass="modern-list" style="-fx-font-size: 50px; -fx-font-weight: bold; -fx-cell-size: 85px;" VBox.vgrow="ALWAYS" />
-
+                                <ListView fx:id="listaDetallesCocina" styleClass="modern-list" style="-fx-font-size: 36px; -fx-font-weight: bold;" VBox.vgrow="ALWAYS" />
                                 <Button fx:id="btnConfirmar" maxWidth="1.7976931348623157E308" mnemonicParsing="false" onAction="#atenderSiguiente" prefHeight="60.0" style="-fx-background-color: linear-gradient(to right, #00ff88, #00cc6a); -fx-text-fill: #111111; -fx-font-weight: bold; -fx-font-size: 22px; -fx-background-radius: 12; -fx-cursor: hand;" text="✅ ¡PLATO LISTO!" />
                             </children>
                         </VBox>

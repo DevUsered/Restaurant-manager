@@ -1,6 +1,5 @@
 package Attizos.Frontend;
 
-import Attizos.Backend.AI.AuditoriaAI;
 import Attizos.Backend.AI.AuditoriaLocal;
 import Attizos.Backend.Api.ApiClient;
 import Attizos.Backend.Attizos.*;
@@ -17,6 +16,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Modality;
@@ -38,6 +38,8 @@ public class InventarioController {
     @FXML private TableColumn<Insumo, Double> colStock;
     @FXML private TableColumn<Insumo, String> colUnidad;
     @FXML private TableColumn<Insumo, LocalDate> colVencimiento;
+    @FXML private TableColumn<Insumo, String> colExtra;
+    @FXML private Button btnFiltroExtras;
 
     @FXML private TextField txtBuscador;
     @FXML private ComboBox<String> cmbFiltroCategoria;
@@ -45,6 +47,8 @@ public class InventarioController {
     @FXML private TextField txtCodigoInsumo;
     @FXML private TextField txtCantidad;
     @FXML private DatePicker dpFechaVencimiento;
+    @FXML private CheckBox chkLoteNoCaduca;
+    @FXML private HBox hboxFechasRapidasLote;
 
     @FXML private VBox panelNotificaciones;
     @FXML private VBox vboxListaAlertas;
@@ -61,14 +65,14 @@ public class InventarioController {
         colCodigo.setCellValueFactory(new PropertyValueFactory<>("codigo"));
         colNombre.setCellValueFactory(new PropertyValueFactory<>("nombre"));
         colCategoria.setCellValueFactory(new PropertyValueFactory<>("categoria"));
-        colStock.setCellFactory(column -> new TableCell<Insumo,Double>(){
+        colStock.setCellFactory(column -> new TableCell<Insumo, Double>() {
             @Override
-            protected void updateItem(Double item, boolean empty){
+            protected void updateItem(Double item, boolean empty) {
                 super.updateItem(item, empty);
-                if(empty || item == null){
+                if (empty || item == null) {
                     setText(null);
-                }else{
-                    setText(String.format("%.2f",item));
+                } else {
+                    setText(String.format("%.2f", item));
                 }
             }
         });
@@ -76,22 +80,47 @@ public class InventarioController {
         colUnidad.setCellValueFactory(new PropertyValueFactory<>("unidad"));
 
         colVencimiento.setCellValueFactory(new PropertyValueFactory<>("fechaVencimiento"));
-        colVencimiento.setCellFactory(column -> new TableCell<Insumo, LocalDate>(){
+        colVencimiento.setCellFactory(column -> new TableCell<Insumo, LocalDate>() {
             @Override
-            protected void updateItem(LocalDate item, boolean empty){
+            protected void updateItem(LocalDate item, boolean empty) {
                 super.updateItem(item, empty);
-                if(empty || item == null){
+                if (empty || item == null) {
                     setText(null);
                     setStyle("");
-                }else if(item.getYear() >= 2099){
+                } else if (item.getYear() >= 2099) {
                     setText("No caduca");
-                    setStyle("-fx-text-fill: #218c4e; -fx-font-weight: bold;"); // Letra verde para que resalte
-                }else{
+                    setStyle("-fx-text-fill: #218c4e; -fx-font-weight: bold;");
+                } else {
                     setText(item.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
-                    setStyle("-fx-text-fill: #111111;"); // Color normal
+                    setStyle("-fx-text-fill: #111111;");
                 }
             }
         });
+        if (colExtra != null) {
+            colExtra.setCellValueFactory(cellData -> {
+                Insumo ins = cellData.getValue();
+                if (ins != null && ins.isEsExtra()) {
+                    return new javafx.beans.property.SimpleStringProperty("✨ Bs. " + String.format("%.2f", ins.getPrecioExtra()));
+                }
+                return new javafx.beans.property.SimpleStringProperty("-");
+            });
+            colExtra.setCellFactory(column -> new TableCell<Insumo, String>() {
+                @Override
+                protected void updateItem(String item, boolean empty) {
+                    super.updateItem(item, empty);
+                    if (empty || item == null) {
+                        setText(null);
+                        setStyle("");
+                    } else if (item.startsWith("✨")) {
+                        setText(item);
+                        setStyle("-fx-text-fill: #8A6400; -fx-font-weight: bold;");
+                    } else {
+                        setText("-");
+                        setStyle("-fx-text-fill: #999999;");
+                    }
+                }
+            });
+        }
 
         filteredData = new FilteredList<>(masterData, p -> true);
         tablaInventario.setItems(filteredData);
@@ -100,6 +129,12 @@ public class InventarioController {
         txtBuscador.textProperty().addListener((obs, old, newVal) -> aplicarFiltros());
         cmbFiltroCategoria.valueProperty().addListener((obs, old, newVal) -> aplicarFiltros());
         UtilidadesUI.formatearDatePicker(dpFechaVencimiento);
+
+        if (chkLoteNoCaduca != null) {
+            chkLoteNoCaduca.selectedProperty().addListener((obs, oldV, noCaduca) -> {
+                actualizarControlesCaducidadLote(noCaduca);
+            });
+        }
 
         cargarDatos();
         WebSocketManager.setAccionVentasYStock(() -> {
@@ -115,15 +150,26 @@ public class InventarioController {
 
             if (encontrado != null) {
                 String uni = (encontrado.getUnidad() != null) ? encontrado.getUnidad() : "";
+                boolean esNoCaduca = esInsumoNoPerecedero(encontrado);
+
                 txtCantidad.setPromptText(uni.isEmpty() ? "Cantidad" : "Cant. (" + uni + ")");
+
+                if (chkLoteNoCaduca != null) {
+                    chkLoteNoCaduca.setSelected(esNoCaduca);
+                } else {
+                    actualizarControlesCaducidadLote(esNoCaduca);
+                }
+
                 if (lblInfoInsumoCodigo != null) {
-                    lblInfoInsumoCodigo.setText("✅ " + encontrado.getNombre() + " • Stock: " + String.format("%.2f", encontrado.getStockActual()) + " " + uni);
+                    String tagNoCaduca = esNoCaduca ? " • ♻️ No caduca" : "";
+                    lblInfoInsumoCodigo.setText("✅ " + encontrado.getNombre() + " • Stock: " + String.format("%.2f", encontrado.getStockActual()) + " " + uni + tagNoCaduca);
                     lblInfoInsumoCodigo.setStyle("-fx-background-color: #E8F5E9; -fx-border-color: #A5D6A7; -fx-border-radius: 5; -fx-background-radius: 5; -fx-padding: 5 8; -fx-text-fill: #1B5E20; -fx-font-size: 11px; -fx-font-weight: bold;");
                     lblInfoInsumoCodigo.setVisible(true);
                     lblInfoInsumoCodigo.setManaged(true);
                 }
             } else {
                 txtCantidad.setPromptText("Cantidad");
+                if (chkLoteNoCaduca != null) chkLoteNoCaduca.setSelected(false);
                 if (lblInfoInsumoCodigo != null) {
                     if (codigo.isEmpty()) {
                         lblInfoInsumoCodigo.setVisible(false);
@@ -139,6 +185,39 @@ public class InventarioController {
         });
     }
 
+    private boolean esInsumoNoPerecedero(Insumo ins) {
+        return ins != null && ins.getFechaVencimiento() != null && ins.getFechaVencimiento().getYear() >= 2099;
+    }
+
+    private void actualizarControlesCaducidadLote(boolean noCaduca) {
+        if (noCaduca) {
+            dpFechaVencimiento.setValue(LocalDate.of(2099, 12, 31));
+            dpFechaVencimiento.setDisable(true);
+        } else {
+            if (dpFechaVencimiento.getValue() != null && dpFechaVencimiento.getValue().getYear() >= 2099) {
+                dpFechaVencimiento.setValue(null);
+            }
+            dpFechaVencimiento.setDisable(false);
+        }
+        if (hboxFechasRapidasLote != null) {
+            hboxFechasRapidasLote.setVisible(!noCaduca);
+            hboxFechasRapidasLote.setManaged(!noCaduca);
+        }
+    }
+
+    @FXML void loteMas15Dias(ActionEvent e) { aplicarFechaRapidaLote(LocalDate.now().plusDays(15)); }
+    @FXML void loteMas1Mes(ActionEvent e)   { aplicarFechaRapidaLote(LocalDate.now().plusMonths(1)); }
+    @FXML void loteMas3Meses(ActionEvent e) { aplicarFechaRapidaLote(LocalDate.now().plusMonths(3)); }
+    @FXML void loteMas6Meses(ActionEvent e) { aplicarFechaRapidaLote(LocalDate.now().plusMonths(6)); }
+
+    private void aplicarFechaRapidaLote(LocalDate fecha) {
+        if (chkLoteNoCaduca != null && chkLoteNoCaduca.isSelected()) {
+            chkLoteNoCaduca.setSelected(false);
+        }
+        dpFechaVencimiento.setValue(fecha);
+    }
+
+    @FXML void filtrarExtras(ActionEvent e) { cambiarFiltroTabla("EXTRAS"); }
     @FXML void filtrarTodos(ActionEvent e) { cambiarFiltroTabla("TODOS"); }
     @FXML void filtrarStockBajo(ActionEvent e) { cambiarFiltroTabla("STOCK_BAJO"); }
     @FXML void filtrarAgotados(ActionEvent e) { cambiarFiltroTabla("AGOTADOS"); }
@@ -150,6 +229,7 @@ public class InventarioController {
         actualizarEstiloBotonFiltro(btnFiltroStockBajo, "STOCK_BAJO".equals(modo));
         actualizarEstiloBotonFiltro(btnFiltroAgotados, "AGOTADOS".equals(modo));
         actualizarEstiloBotonFiltro(btnFiltroCaducidad, "CADUCIDAD".equals(modo));
+        actualizarEstiloBotonFiltro(btnFiltroExtras, "EXTRAS".equals(modo));
         aplicarFiltros();
     }
 
@@ -236,6 +316,9 @@ public class InventarioController {
             if ("CADUCIDAD".equals(filtroActivoTabla) && !insumo.isVencido() && !insumo.isPorVencer()) {
                 return false;
             }
+            if ("EXTRAS".equals(filtroActivoTabla) && !insumo.isEsExtra()) {
+                return false;
+            }
 
             boolean coincideNombre = insumo.getNombre().toLowerCase().contains(busqueda) ||
                     insumo.getCodigo().toLowerCase().contains(busqueda);
@@ -245,7 +328,7 @@ public class InventarioController {
         });
     }
 
-    private void cargarDatos(){
+    private void cargarDatos() {
         Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
         masterData.clear();
         Set<String> categoriasUnicas = new HashSet<>();
@@ -254,7 +337,7 @@ public class InventarioController {
         List<String> alertas = new ArrayList<>();
         HashMap<String, Insumo> inventarioFresco = App.attizos.getInventario().getInventarioInsumos();
 
-        if (inventarioFresco != null && !inventarioFresco.isEmpty()){
+        if (inventarioFresco != null && !inventarioFresco.isEmpty()) {
             for (Insumo i : inventarioFresco.values()) {
                 masterData.add(i);
                 if (i.getCategoria() != null && !i.getCategoria().trim().isEmpty()) {
@@ -262,42 +345,43 @@ public class InventarioController {
                 }
                 if (i.isVencido()) {
                     alertas.add("❌ CADUCADO: " + i.getNombre());
-                }else if(i.isPorVencer()){
+                } else if (i.isPorVencer()) {
                     alertas.add("⏳ POR VENCER: " + i.getNombre() + " (" + i.getFechaVencimiento().format(DateTimeFormatter.ofPattern("dd/MM/yy")) + ")");
                 }
-                if(i.getStockActual() <= 0){
+                if (i.getStockActual() <= 0) {
                     alertas.add("🚫 AGOTADO: " + i.getNombre() + " (0 " + i.getUnidad() + ")");
-                }else if(i.getStockActual() <= i.getStockMinimo()){
+                } else if (i.getStockActual() <= i.getStockMinimo()) {
                     alertas.add("📉 STOCK BAJO: " + i.getNombre() + " (Quedan " + String.format("%.2f", i.getStockActual()) + " " + i.getUnidad() + ")");
                 }
-                
             }
         }
         cmbFiltroCategoria.setItems(FXCollections.observableArrayList(categoriasUnicas));
-        if(cmbFiltroCategoria.getValue() == null) cmbFiltroCategoria.setValue("Todas las categorías");
+        if (cmbFiltroCategoria.getValue() == null) cmbFiltroCategoria.setValue("Todas las categorías");
 
         masterData.sort(Comparator.comparing(Insumo::getCodigo));
         aplicarFiltros();
         tablaInventario.refresh();
         actualizarPanelNotificaciones(alertas);
         if (seleccionado != null) {
-            for(Insumo ins : masterData){
-                if(ins.getCodigo().equals(seleccionado.getCodigo())){
+            for (Insumo ins : masterData) {
+                if (ins.getCodigo().equals(seleccionado.getCodigo())) {
                     tablaInventario.getSelectionModel().select(ins);
                     break;
                 }
             }
         }
     }
+
     @FXML
-    void toggleNotificaciones(ActionEvent event){
+    void toggleNotificaciones(ActionEvent event) {
         panelNotificaciones.setVisible(!panelNotificaciones.isVisible());
     }
+
     private void actualizarPanelNotificaciones(List<String> alertas) {
         vboxListaAlertas.getChildren().clear();
 
         if (alertas.isEmpty()) {
-            lblContadorAlertas.setVisible(false); // Ocultar el círculo rojo
+            lblContadorAlertas.setVisible(false);
             Label lblOK = new Label("✅ Todo en orden. Stock saludable y sin caducidades cercanas.");
             lblOK.setStyle("-fx-text-fill: #218c4e; -fx-font-weight: bold; -fx-padding: 10;");
             lblOK.setWrapText(true);
@@ -328,66 +412,84 @@ public class InventarioController {
     void registrarIngreso(ActionEvent event) {
         String codigoBase = txtCodigoInsumo.getText().trim();
         String cantTexto = txtCantidad.getText().trim();
-        LocalDate nuevaFecha = dpFechaVencimiento.getValue();
 
-        if (codigoBase.isEmpty() || cantTexto.isEmpty() || nuevaFecha == null) {
-            mostrarAlerta("Datos incompletos", "Por favor ingrese código, cantidad y la fecha de caducidad.");
+        if (codigoBase.isEmpty() || cantTexto.isEmpty()) {
+            mostrarAlerta("Datos incompletos", "Por favor ingrese código y cantidad.");
             return;
         }
 
         try {
             double cantidad = Double.parseDouble(cantTexto.replace(",", "."));
-            if(cantidad <= 0){
-                mostrarAlerta("Error","La cantidad debe ser mayor a 0. ");
+            if (cantidad <= 0) {
+                mostrarAlerta("Error", "La cantidad debe ser mayor a 0.");
                 return;
             }
             Inventario inv = App.attizos.getInventario();
             Insumo insumoBase = inv.buscarInsumo(codigoBase);
 
-            if (insumoBase != null) {
-                long diasFaltantes = ChronoUnit.DAYS.between(LocalDate.now(), nuevaFecha);
-                String veredictoLocal = AuditoriaLocal.auditarIngreso(insumoBase.getNombre(), insumoBase.getCategoria(), cantidad, insumoBase.getUnidad(), diasFaltantes
-                );
-                if (veredictoLocal.startsWith("ALERTA:")) {
-                    boolean forzarGuardado = AlertaPersonalizada.mostrarConfirmacion("Auditoría de Inventario", veredictoLocal + "\n\n¿Estás seguro de registrar este lote?");
-                    if (!forzarGuardado) return;
-                }
-                DialogoPersonalizado.mostrarDialogo("Costo de Compra", "Registro de Gasto: " + cantidad + " " + insumoBase.getUnidad() + " de " + insumoBase.getNombre(), "Ingrese el costo total pagado en Bs:", "0.00")
-                        .ifPresent(costoStr -> {
-                            try {
-                                double costo = Double.parseDouble(costoStr.replace(",", "."));
-                                if (costo < 0) {
-                                    mostrarAlerta("Error", "El costo no puede ser negativo");
-                                    return;
-                                }
-                                boolean exitoDB = ApiClient.registrarLoteEnServidor(codigoBase, cantidad, costo, nuevaFecha);
-                                if (exitoDB) {
-                                    if (costo > 0) {
-                                        ApiClient.registrarEgresoEnServidor(
-                                                "Compra Insumo: " + insumoBase.getNombre() + " (" + cantidad + " " + insumoBase.getUnidad() + ")",
-                                                costo
-                                        );
-                                    }
-                                    String operador = (App.usuarioLogueado != null) ? App.usuarioLogueado.getUsername() : "Admin";
-                                    App.registrarAuditoria(operador, "Insumo", insumoBase.getNombre(), "Ingreso Lote", cantidad, "Ingreso de nuevo lote. Costo: " + costo);
-
-                                    recargarInventarioSeguro(() -> {
-                                        txtCodigoInsumo.clear();
-                                        txtCantidad.clear();
-                                        dpFechaVencimiento.setValue(null);
-                                        mostrarExito("Lote Registrado", "El stock ha sido sumado correctamente en la Base de Datos.");
-                                    });
-                                } else {
-                                    mostrarAlerta("Error", "No se pudo registrar el lote. ");
-                                }
-                            } catch (NumberFormatException e) {
-                                mostrarAlerta("Error de Costo", "El costo ingresado no es un número válido.");
-                            }
-                        });
-            }else{
-                mostrarAlerta("Insumo no encontrado", "El código base ' "+codigoBase + " ' no existe en el catalogo.");
+            if (insumoBase == null) {
+                mostrarAlerta("Insumo no encontrado", "El código base '" + codigoBase + "' no existe en el catálogo.");
+                return;
             }
-        }catch (Exception e){
+
+            boolean esNoCaduca = (chkLoteNoCaduca != null && chkLoteNoCaduca.isSelected())
+                    || esInsumoNoPerecedero(insumoBase);
+            LocalDate nuevaFecha = esNoCaduca ? LocalDate.of(2099, 12, 31) : dpFechaVencimiento.getValue();
+
+            if (nuevaFecha == null) {
+                mostrarAlerta("Datos incompletos", "Por favor seleccione la fecha de caducidad (o marque 'No caduca').");
+                return;
+            }
+            if (nuevaFecha.isBefore(LocalDate.now())) {
+                mostrarAlerta("Fecha inválida", "No se puede registrar un lote con fecha vencida.");
+                return;
+            }
+
+            long diasFaltantes = ChronoUnit.DAYS.between(LocalDate.now(), nuevaFecha);
+            String veredictoLocal = AuditoriaLocal.auditarIngreso(
+                    insumoBase.getNombre(), insumoBase.getCategoria(), cantidad, insumoBase.getUnidad(), diasFaltantes
+            );
+            if (veredictoLocal.startsWith("ALERTA:")) {
+                boolean forzarGuardado = AlertaPersonalizada.mostrarConfirmacion("Auditoría de Inventario", veredictoLocal + "\n\n¿Estás seguro de registrar este lote?");
+                if (!forzarGuardado) return;
+            }
+
+            final LocalDate fechaFinal = nuevaFecha;
+            DialogoPersonalizado.mostrarDialogo("Costo de Compra", "Registro de Gasto: " + cantidad + " " + insumoBase.getUnidad() + " de " + insumoBase.getNombre(), "Ingrese el costo total pagado en Bs:", "0.00")
+                    .ifPresent(costoStr -> {
+                        try {
+                            double costo = Double.parseDouble(costoStr.replace(",", "."));
+                            if (costo < 0) {
+                                mostrarAlerta("Error", "El costo no puede ser negativo");
+                                return;
+                            }
+                            boolean exitoDB = ApiClient.registrarLoteEnServidor(codigoBase, cantidad, costo, fechaFinal);
+                            if (exitoDB) {
+                                if (costo > 0) {
+                                    ApiClient.registrarEgresoEnServidor(
+                                            "Compra Insumo: " + insumoBase.getNombre() + " (" + cantidad + " " + insumoBase.getUnidad() + ")",
+                                            costo
+                                    );
+                                }
+                                String operador = (App.usuarioLogueado != null) ? App.usuarioLogueado.getUsername() : "Admin";
+                                App.registrarAuditoria(operador, "Insumo", insumoBase.getNombre(), "Ingreso Lote", cantidad, "Ingreso de nuevo lote. Costo: " + costo);
+
+                                recargarInventarioSeguro(() -> {
+                                    txtCodigoInsumo.clear();
+                                    txtCantidad.clear();
+                                    if (chkLoteNoCaduca != null) chkLoteNoCaduca.setSelected(false);
+                                    dpFechaVencimiento.setValue(null);
+                                    dpFechaVencimiento.setDisable(false);
+                                    mostrarExito("Lote Registrado", "El stock ha sido sumado correctamente en la Base de Datos.");
+                                });
+                            } else {
+                                mostrarAlerta("Error", "No se pudo registrar el lote.");
+                            }
+                        } catch (NumberFormatException e) {
+                            mostrarAlerta("Error de Costo", "El costo ingresado no es un número válido.");
+                        }
+                    });
+        } catch (Exception e) {
             mostrarAlerta("Error", "Error al procesar la solicitud. " + e.getMessage());
         }
     }
@@ -482,34 +584,31 @@ public class InventarioController {
                     if (motivo.trim().isEmpty()) {
                         mostrarAlerta("Obligatorio", "Es obligatorio dejar un registro del porqué se elimina información del sistema.");
                     } else {
-                        new Thread(() ->{
+                        new Thread(() -> {
                             boolean eliminadoDB = ApiClient.inactivarInsumoEnServidor(seleccionado.getCodigo());
-                            Platform.runLater(() ->{
-                                if(eliminadoDB) {
+                            Platform.runLater(() -> {
+                                if (eliminadoDB) {
                                     App.attizos.getInventario().getInventarioInsumos().remove(seleccionado.getCodigo());
                                     String operador = (App.usuarioLogueado != null) ? App.usuarioLogueado.getUsername() : "Admin";
                                     App.registrarAuditoria(operador, "Insumo", seleccionado.getNombre(), "Eliminación", seleccionado.getStockActual(), "Eliminación del sistema. Motivo: " + motivo);
-                                   new Thread(() -> {
-                                       ConexionSQLite.subirAuditoriaPendiente();
-                                       ConexionSQLite.sincronizarInsumos();
-                                   }).start();
+                                    new Thread(() -> {
+                                        ConexionSQLite.subirAuditoriaPendiente();
+                                        ConexionSQLite.sincronizarInsumos();
+                                    }).start();
                                     mostrarExito("Insumo Eliminado", "El registro ha sido eliminado del sistema.\nMotivo guardado: " + motivo);
                                     cargarDatos();
-                                }else{
+                                } else {
                                     mostrarAlerta("Error", "No se pudo eliminar el insumo en el servidor.");
                                 }
                             });
-
                         }).start();
-
                     }
                 });
     }
-    
 
     @FXML
-    void abrirFormularioNuevoInsumo(ActionEvent event){
-        try{
+    void abrirFormularioNuevoInsumo(ActionEvent event) {
+        try {
             Parent root = FXMLLoader.load(getClass().getResource("/fxml/FormularioNuevoInsumo.fxml"));
             Stage stage = new Stage();
             Scene scene = new Scene(root);
@@ -524,10 +623,11 @@ public class InventarioController {
             stage.showAndWait();
 
             cargarDatos();
-        }catch (Exception e){
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }
+
     @FXML
     void editarInsumoSeleccionado(ActionEvent event) {
         Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
@@ -573,6 +673,7 @@ public class InventarioController {
             mostrarAlerta("Error", "No se pudo abrir el formulario de edición: " + e.getMessage());
         }
     }
+
     private void mostrarAlerta(String titulo, String mensaje) {
         AlertaPersonalizada.mostrarAlerta(titulo, mensaje, Alert.AlertType.WARNING);
     }
@@ -580,11 +681,12 @@ public class InventarioController {
     private void mostrarExito(String titulo, String mensaje) {
         AlertaPersonalizada.mostrarAlerta(titulo, mensaje, Alert.AlertType.INFORMATION);
     }
+
     @FXML
-    void limpiarLotesCaducados(ActionEvent event){
+    void limpiarLotesCaducados(ActionEvent event) {
         Insumo seleccionado = tablaInventario.getSelectionModel().getSelectedItem();
 
-        if(seleccionado == null){
+        if (seleccionado == null) {
             mostrarAlerta("Selección requerida", "Seleccione un insumo de la tabla.");
             return;
         }
@@ -612,25 +714,24 @@ public class InventarioController {
                 }
             }
         });
-
     }
+
     private void recargarInventarioSeguro(Runnable alTerminarEnUI) {
-    new Thread(() -> {
-        ConexionSQLite.subirAuditoriaPendiente();
-        ConexionSQLite.sincronizarInsumos();
-        HashMap<String, Insumo> frescoLocal = ConexionSQLite.obtenerInventarioLocal();
+        new Thread(() -> {
+            ConexionSQLite.subirAuditoriaPendiente();
+            ConexionSQLite.sincronizarInsumos();
+            HashMap<String, Insumo> frescoLocal = ConexionSQLite.obtenerInventarioLocal();
 
-        Platform.runLater(() -> {
-            if (frescoLocal != null && !frescoLocal.isEmpty()) {
-                App.attizos.getInventario().getInventarioInsumos().clear();
-                App.attizos.getInventario().getInventarioInsumos().putAll(frescoLocal);
-            }
-            cargarDatos();
-            if (alTerminarEnUI != null) {
-                alTerminarEnUI.run();
-            }
-        });
-    }).start();
-}
-
+            Platform.runLater(() -> {
+                if (frescoLocal != null && !frescoLocal.isEmpty()) {
+                    App.attizos.getInventario().getInventarioInsumos().clear();
+                    App.attizos.getInventario().getInventarioInsumos().putAll(frescoLocal);
+                }
+                cargarDatos();
+                if (alTerminarEnUI != null) {
+                    alTerminarEnUI.run();
+                }
+            });
+        }).start();
+    }
 }

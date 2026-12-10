@@ -37,7 +37,7 @@ public class ProductosController {
 
     @FXML private Label lblTituloFormulario, lblSubtituloTamano, lblTamanoBloqueado, lblAvisoImagenDefecto, lblUnidadInsumo;
     @FXML private Button btnAgregarIngrediente, btnGuardarProducto;
-    @FXML private Button btnFiltroTodos, btnFiltroCocina, btnFiltroDirectos, btnFiltroSinStock, btnFiltroExtras;
+    @FXML private Button btnFiltroTodos, btnFiltroCocina, btnFiltroDirectos, btnFiltroSinStock;
     @FXML private TextField txtBuscador, txtNombre, txtPrecio, txtStock, txtCantidadReceta, txtBuscarInsumo;
     @FXML private ComboBox<String> cmbCategoria;
     @FXML private ComboBox<Insumo> cmbInsumos;
@@ -52,7 +52,7 @@ public class ProductosController {
     @FXML private TableColumn<DetalleRecetaUI, Void> colRecetaAccion;
     
 
-    @FXML private CheckBox chkTieneReceta, chkEsExtra, chkExtraCocina;
+    @FXML private CheckBox chkTieneReceta;
     @FXML private CheckBox chkTamanoPequeno, chkTamanoMediano, chkTamanoGrande;
     @FXML private TableColumn<Producto, String> colTamano;
 

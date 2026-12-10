@@ -3,12 +3,12 @@
 <?import javafx.scene.layout.*?>
 <?import javafx.scene.text.Font?>
 
-<AnchorPane prefHeight="450.0" prefWidth="500.0" style="-fx-background-color: #FCFBF8; -fx-background-radius: 15; -fx-border-color: #E5B80B; -fx-border-radius: 13; -fx-border-width: 2; -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.2), 15, 0, 0, 5);" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="Attizos.Frontend.Config.AjustesEmpresaController">
+<AnchorPane prefHeight="525.0" prefWidth="500.0" style="-fx-background-color: #FCFBF8; -fx-background-radius: 15; -fx-border-color: #E5B80B; -fx-border-radius: 13; -fx-border-width: 2; -fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.2), 15, 0, 0, 5);" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="Attizos.Frontend.Config.AjustesEmpresaController">
     <children>
 
         <Button layoutX="460.0" layoutY="10.0" mnemonicParsing="false" onAction="#cerrarVentana" style="-fx-background-color: transparent; -fx-text-fill: #1A1A1A; -fx-font-size: 16px; -fx-cursor: hand;" text="✕" AnchorPane.rightAnchor="10.0" AnchorPane.topAnchor="10.0"/>
 
-        <VBox spacing="20" AnchorPane.topAnchor="25.0" AnchorPane.leftAnchor="30.0" AnchorPane.rightAnchor="30.0" AnchorPane.bottomAnchor="20.0">
+        <VBox spacing="16" AnchorPane.topAnchor="25.0" AnchorPane.leftAnchor="30.0" AnchorPane.rightAnchor="30.0" AnchorPane.bottomAnchor="20.0">
 
             <Label text="Ajustes del Sistema ⚙️" textFill="#1A1A1A">
                 <font><Font name="System Bold" size="22.0" /></font>
@@ -29,6 +29,13 @@
                 <Label text="MÓDULOS ACTIVOS" textFill="#B89728" style="-fx-font-weight: bold; -fx-font-size: 11px;"/>
                 <CheckBox fx:id="chkTieneCocina" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
                 <CheckBox fx:id="chkImpresion" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
+
+                <VBox fx:id="vboxSubImpresion" spacing="6" style="-fx-padding: 8 12 8 24; -fx-background-color: #F7F3E7; -fx-background-radius: 8; -fx-border-color: #E8E2D5; -fx-border-radius: 8;">
+                    <CheckBox fx:id="chkImprimirCliente" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 12.5px;"/>
+                    <CheckBox fx:id="chkImprimirCocina" onAction="#actualizarTextosChecks" textFill="#1A1A1A" style="-fx-font-size: 12.5px;"/>
+                </VBox>
+
+                <CheckBox fx:id="chkQrManual" onAction="#actualizarTextosChecks" text="Cobro QR Manual (QR impreso / verificación en celular)" textFill="#1A1A1A" style="-fx-font-size: 13px;"/>
             </VBox>
 
             <VBox spacing="8">

@@ -1,9 +1,8 @@
 package Attizos.Backend.Attizos;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+
 public class Insumo {
     private String codigo;
     private String nombre;
@@ -15,8 +14,12 @@ public class Insumo {
 
     public String estado;
     private String unidad;
-    
-    public Insumo(){}
+
+    private boolean esExtra = false;
+    private double precioExtra = 0.0;
+    private double cantidadExtra = 0.0;
+
+    public Insumo() {}
 
     public Insumo(String codigo, String nombre, String categoria, String unidad,
                   double stockActual, double stockMinimo, double stockMaximo,
@@ -31,7 +34,6 @@ public class Insumo {
         this.fechaVencimiento = fechaVencimiento;
     }
 
-    // Getters
     public String getCodigo() { return codigo; }
     public String getNombre() { return nombre; }
     public String getCategoria() { return categoria; }
@@ -39,60 +41,40 @@ public class Insumo {
     public double getStockActual() { return stockActual; }
     public double getStockMinimo() { return stockMinimo; }
     public double getStockMaximo() { return stockMaximo; }
-    public LocalDate getFechaVencimiento(){return fechaVencimiento;}
+    public LocalDate getFechaVencimiento() { return fechaVencimiento; }
 
-    //Control de vencimiento
-    public boolean isVencido(){
+    public boolean isEsExtra() { return esExtra; }
+    public void setEsExtra(boolean esExtra) { this.esExtra = esExtra; }
+
+    public double getPrecioExtra() { return precioExtra; }
+    public void setPrecioExtra(double precioExtra) { this.precioExtra = precioExtra; }
+
+    public double getCantidadExtra() { return cantidadExtra; }
+    public void setCantidadExtra(double cantidadExtra) { this.cantidadExtra = cantidadExtra; }
+
+    public boolean isVencido() {
         return fechaVencimiento != null && fechaVencimiento.isBefore(LocalDate.now());
     }
-    //Retorna los días restantes para el vencimiento (negativo si ya venció)
-    public boolean isPorVencer(){
-        if(fechaVencimiento == null || isVencido()) return false;
+
+    public boolean isPorVencer() {
+        if (fechaVencimiento == null || isVencido()) return false;
         long diasRestantes = ChronoUnit.DAYS.between(LocalDate.now(), fechaVencimiento);
-        return diasRestantes >= 0 && diasRestantes <= 7; // Consideramos "por vencer" si quedan 7 días o menos
+        return diasRestantes >= 0 && diasRestantes <= 7;
     }
 
-    // Setters principales
     public void setStockActual(double stockActual) { this.stockActual = stockActual; }
-    public void setFechaVencimiento(LocalDate fechaVencimiento) {
-        this.fechaVencimiento = fechaVencimiento;
-    }
-
-
-    public void setCodigo(String codigo) {
-        this.codigo = codigo;
-    }
-
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
-    }
-
-    public void setCategoria(String categoria) {
-        this.categoria = categoria;
-    }
-
-    public void setUnidad(String unidad) {
-        this.unidad = unidad;
-    }
-
-    public void setStockMinimo(double stockMinimo) {
-        this.stockMinimo = stockMinimo;
-    }
-
-    public void setStockMaximo(double stockMaximo) {
-        this.stockMaximo = stockMaximo;
-    }
-
-    public String getEstado() {
-        return estado;
-    }
-
-    public void setEstado(String estado) {
-        this.estado = estado;
-    }
+    public void setFechaVencimiento(LocalDate fechaVencimiento) { this.fechaVencimiento = fechaVencimiento; }
+    public void setCodigo(String codigo) { this.codigo = codigo; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
+    public void setCategoria(String categoria) { this.categoria = categoria; }
+    public void setUnidad(String unidad) { this.unidad = unidad; }
+    public void setStockMinimo(double stockMinimo) { this.stockMinimo = stockMinimo; }
+    public void setStockMaximo(double stockMaximo) { this.stockMaximo = stockMaximo; }
+    public String getEstado() { return estado; }
+    public void setEstado(String estado) { this.estado = estado; }
 
     @Override
-    public String toString(){
+    public String toString() {
         return nombre;
     }
 }
